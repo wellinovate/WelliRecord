@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { labOrderModel } from "./lab_order_model.js";
 import { resolvePatientAccessContext, resolveActorContext } from "../vitals/vital_service.js";
 import { UserProfile } from "../users/user_profile_model.js";
-import { canTransition, canEnterResult, canVerify, isSelfVerified, generateBarcode, canReview, reviewerConflict, canRelease, canEditPatientNote, cleanReview, cleanPatientNote, buildPatientRecords } from "./lab_order_rules.js";
+import { canTransition, canEnterResult, canVerify, isSelfVerified, generateBarcode, canReview, reviewerConflict, isSelfApproval, canRelease, canEditPatientNote, cleanReview, cleanPatientNote, buildPatientRecords } from "./lab_order_rules.js";
 import { createLabResultService } from "../lab/lab_result_service.js";
 import { notifyLabOrderReleased } from "../lab/lab_notifications.js";
 import { OrganizationMembership } from "../memberships/organization_membership_model.js";
@@ -435,12 +435,26 @@ export const callerCanApprove = async (authUser) => {
   return getEffectivePermissions(m.membershipRole, m.permissionOverrides).includes("approve_lab_results");
 };
 
+// People in this lab who can approve results: the owner account plus active members whose role has the permission.
+export const countApprovers = async (organizationIds) => {
+  const members = await OrganizationMembership.find({ organizationId: { $in: organizationIds }, isActive: true })
+    .select("userId membershipRole permissionOverrides")
+    .lean();
+  const ids = new Set();
+  for (const m of members) {
+    if (getEffectivePermissions(m.membershipRole, m.permissionOverrides).includes("approve_lab_results")) ids.add(String(m.userId));
+  }
+  return 1 + ids.size;
+};
+
 export const reviewLabOrderService = async ({ id, payload, authUser }) => {
   const scope = await resolveLabScope(authUser);
   if (!(await callerCanApprove(authUser))) throw httpError("You do not have permission to approve lab results.", 403);
   const order = await findScopedOrder(id, scope.organizationIds);
   if (!canReview(order)) throw httpError("Only a verified result that has not been approved can be reviewed.", 409);
-  if (reviewerConflict(order, scope.userId)) throw httpError("The person who entered or verified a result cannot approve it. Ask another senior to review.", 403);
+  const approverCount = await countApprovers(scope.organizationIds);
+  if (reviewerConflict(order, scope.userId, { approverCount })) throw httpError("The person who entered or verified a result cannot approve it. Ask another senior to review.", 403);
+  const selfApproved = isSelfApproval(order, scope.userId);
   const { decision, comment } = (() => {
     const c = cleanReview(payload || {});
     if (c.errors.length) throw httpError(c.errors.join(" "), 400);
@@ -450,7 +464,7 @@ export const reviewLabOrderService = async ({ id, payload, authUser }) => {
   const entry = { decision, comment, byUserId: scope.userId, byName: scope.userName, at: new Date() };
   order.reviewLog = [...(order.reviewLog || []), entry];
   if (decision === "approve") {
-    order.approval = { status: "approved", byUserId: scope.userId, byName: scope.userName, at: entry.at, comment };
+    order.approval = { status: "approved", byUserId: scope.userId, byName: scope.userName, at: entry.at, comment, selfApproved };
     order.returnReason = undefined;
   } else {
     // Back to the bench: the result is corrected and verified again.

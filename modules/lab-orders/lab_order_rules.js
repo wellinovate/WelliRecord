@@ -50,11 +50,18 @@ export const ISSUE_TYPES = ["sample_quality", "recollection_needed", "preparatio
 // An entered and verified result waits for a senior's decision.
 export const canReview = (order) => order?.status === "verified" && order?.approval?.status !== "approved";
 
-// The person who entered or verified a result cannot approve it.
-export const reviewerConflict = (order, reviewerId) => {
+// Whether this reviewer entered or verified the result.
+export const isSelfApproval = (order, reviewerId) => {
   const id = String(reviewerId || "");
   if (!id) return false;
   return [order?.enteredBy, order?.verifiedByUserId].some((x) => x && String(x) === id);
+};
+
+// The person who entered or verified a result cannot approve it, unless the lab has
+// exactly one person who can approve. That case is allowed and recorded on the order.
+export const reviewerConflict = (order, reviewerId, { approverCount } = {}) => {
+  if (approverCount === 1) return false;
+  return isSelfApproval(order, reviewerId);
 };
 
 // Release to the patient needs an approval and happens once.

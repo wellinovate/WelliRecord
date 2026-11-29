@@ -55,8 +55,6 @@ const accountSchema = new Schema(
       type: String,
       trim: true,
       default: null,
-      unique: true,
-      sparse: true,
     },
 
     img: {
@@ -205,6 +203,14 @@ accountSchema.statics.findByEmailWithPassword = function (email) {
     )
     .exec();
 };
+
+// One account per phone number. Partial, so accounts with no phone do not collide on null.
+// The name is new on purpose: an index named phone_1 already exists with different options,
+// and Mongoose silently keeps the old one when a same-named index has other options.
+accountSchema.index(
+  { phone: 1 },
+  { name: "phone_unique_partial", unique: true, partialFilterExpression: { phone: { $type: "string" } } },
+);
 
 // A sparse unique index still counts an explicit null as a value, so only one
 // account could ever have practiceOf: null. Index it only when it holds an id.
