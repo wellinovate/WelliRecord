@@ -73,9 +73,13 @@ const serializeOrder = (item) => ({
   updatedAt: item.updatedAt,
 });
 
-const httpError = (message, statusCode) => {
+// A real code lets a client tell a refusal from a server fault. Without one the
+// error handler reports INTERNAL_SERVER_ERROR, whatever the status was.
+const STATUS_CODES = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT" };
+const httpError = (message, statusCode, code) => {
   const err = new Error(message);
   err.statusCode = statusCode;
+  err.code = code || STATUS_CODES[statusCode];
   return err;
 };
 
@@ -453,7 +457,7 @@ export const reviewLabOrderService = async ({ id, payload, authUser }) => {
   const order = await findScopedOrder(id, scope.organizationIds);
   if (!canReview(order)) throw httpError("Only a verified result that has not been approved can be reviewed.", 409);
   const approverCount = await countApprovers(scope.organizationIds);
-  if (reviewerConflict(order, scope.userId, { approverCount })) throw httpError("The person who entered or verified a result cannot approve it. Ask another senior to review.", 403);
+  if (reviewerConflict(order, scope.userId, { approverCount })) throw httpError("The person who entered or verified a result cannot approve it. Ask another senior to review.", 403, "APPROVAL_CONFLICT");
   const selfApproved = isSelfApproval(order, scope.userId);
   const { decision, comment } = (() => {
     const c = cleanReview(payload || {});
