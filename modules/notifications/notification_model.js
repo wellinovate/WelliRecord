@@ -21,6 +21,7 @@ const notificationSchema = new Schema(
         "critical_alert",
         "referral",
         "radiology_report_ready",
+        "medication_dispensed",
         "system",
       ],
       required: true,
