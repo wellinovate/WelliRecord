@@ -1,3 +1,4 @@
+import { notifyMedicationDispensed } from "./pharmacy_notifications.js";
 import mongoose from "mongoose";
 import { pharmacyOrderModel } from "./pharmacy_order_model.js";
 import { resolvePatientAccessContext } from "../vitals/vital_service.js";
@@ -220,6 +221,13 @@ export const dispensePharmacyOrderService = async ({ id, payload, authUser }) =>
     await pharmacyOrderModel.updateOne({ _id: order._id }, { status: previousStatus });
     throw error;
   }
+
+  // The patient hears about it after the record exists. This never throws.
+  await notifyMedicationDispensed({
+    patientId: order.patientId,
+    organizationId: order.organizationId,
+    medicationName: order.medicationName,
+  });
 
   const serialized = serializeOrder(order);
   broadcast("update", serialized);
