@@ -1,4 +1,5 @@
 import bodyParse from "body-parser";
+import { duplicateKeyResponse } from "./utils/duplicate_key.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -259,6 +260,9 @@ app.use((err, req, res, next) => {
       code: err.code || "UPLOAD_ERROR",
     });
   }
+
+  const dup = duplicateKeyResponse(err);
+  if (dup) return res.status(dup.status).json(dup.body);
 
   // A database or driver failure (failover, stale topology, server selection
   // timeout) must never reach the person as raw driver text. Log it above,
