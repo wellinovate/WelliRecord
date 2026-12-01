@@ -141,6 +141,7 @@ export const grantPatientAccess = async ({
     return grant;
   } catch (error) {
     console.log("🚀 ~ grantPatientAccess ~ error:", error);
+    throw error;
   }
 };
 

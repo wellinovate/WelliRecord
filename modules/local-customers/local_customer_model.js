@@ -95,8 +95,14 @@ const localCustomerSchema = new Schema(
 );
 
 // Compound indexes for deduplication + querying
-localCustomerSchema.index({ organizationId: 1, phone: 1 }, { unique: true, sparse: true });
-localCustomerSchema.index({ organizationId: 1, email: 1 }, { unique: true, sparse: true });
+localCustomerSchema.index(
+  { organizationId: 1, phone: 1 },
+  { name: "org_phone_unique_partial", unique: true, partialFilterExpression: { phone: { $type: "string" } } },
+);
+localCustomerSchema.index(
+  { organizationId: 1, email: 1 },
+  { name: "org_email_unique_partial", unique: true, partialFilterExpression: { email: { $type: "string" } } },
+);
 localCustomerSchema.index({ organizationId: 1, matchStatus: 1, createdAt: -1 });
 localCustomerSchema.index({ organizationId: 1, invitationStatus: 1 });
 
