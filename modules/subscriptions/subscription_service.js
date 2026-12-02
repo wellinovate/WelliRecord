@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { Subscription } from "./subscription_model.js";
-import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, trialSubscriptionFields } from "./subscription_rules.js";
+import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, trialSubscriptionFields, priceForMonths } from "./subscription_rules.js";
 import { Account } from "../accounts/account_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { OrganizationMembership } from "../memberships/organization_membership_model.js";
@@ -126,7 +126,7 @@ export const recordSubscriptionPayment = async ({ organizationId, months, amount
 
   const wasState = subscriptionState(sub, now);
   const end = nextPeriodEnd(sub, months, now);
-  sub.payments.push({ reference: ref, amountKobo: Number.isFinite(Number(amountKobo)) ? Number(amountKobo) : Math.round((sub.amountKobo * months) / (PLANS[sub.planKey]?.months || months)), months, source, recordedBy, paidAt: now, periodEndAfter: end });
+  sub.payments.push({ reference: ref, amountKobo: Number.isFinite(Number(amountKobo)) ? Number(amountKobo) : (priceForMonths(PLANS[sub.planKey], months) ?? Math.round((sub.amountKobo * months) / (PLANS[sub.planKey]?.months || months))), months, source, recordedBy, paidAt: now, periodEndAfter: end });
   sub.periodEnd = end;
   sub.status = "active";
   sub.trial = false;

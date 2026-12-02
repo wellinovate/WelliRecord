@@ -30,3 +30,15 @@ export const checkVerifiedTransaction = (tx, { reference, expectedKobo }) => {
   if (!Number.isFinite(Number(tx.amount)) || Number(tx.amount) < expectedKobo) return { ok: false, reason: "underpaid" };
   return { ok: true };
 };
+
+// Only monthly and yearly checkouts exist.
+export const ALLOWED_MONTHS = [1, 12];
+export const monthsForInterval = (interval) => (String(interval || "").toLowerCase() === "yearly" ? 12 : 1);
+
+// The months the checkout was created for. Our server set them in the Paystack metadata, so the payer cannot change them.
+export const monthsFromTransaction = (tx, fallback = 1) => {
+  let meta = tx?.metadata;
+  if (typeof meta === "string") { try { meta = JSON.parse(meta); } catch { meta = null; } }
+  const m = Number(meta?.months);
+  return ALLOWED_MONTHS.includes(m) ? m : fallback;
+};
