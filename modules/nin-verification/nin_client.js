@@ -43,27 +43,54 @@ export async function lookupNin({ nin, idempotencyKey, env = process.env, fetchI
     clearTimeout(timer);
   }
 
-  if (res.status === 401 || res.status === 403) throw new NinProviderError("provider_auth", res.status);
-  if (res.status === 402) throw new NinProviderError("provider_balance", res.status);
-  if (res.status === 404) throw new NinProviderError("not_found", res.status);
-  if (res.status === 429) throw new NinProviderError("rate_limited", res.status);
-  if (res.status >= 500) throw new NinProviderError("provider_down", res.status);
-  if (!res.ok) throw new NinProviderError("bad_response", res.status);
-
-  let body;
+  let body = null;
   try {
     body = await res.json();
   } catch {
+    body = null;
+  }
+
+  if (!res.ok || body?.status === false) {
+    // 2AM's error envelope: { status:false, code, message, errorCode }. errorCode is the reliable signal.
+    const ec = typeof body?.errorCode === "string" ? body.errorCode : "";
+    console.warn(`[nin] 2AM answered ${res.status}${ec ? ` ${ec}` : ""}`); // codes only, never the NIN or the record
+    const byCode = {
+      missing_api_key: "provider_auth",
+      invalid_api_key: "provider_auth",
+      client_suspended: "client_suspended",
+      client_not_approved: "client_not_approved",
+      scope_not_permitted: "scope_not_permitted",
+      insufficient_balance: "provider_balance",
+      validation_failed: "bad_request",
+      verification_in_progress: "busy",
+      idempotency_key_conflict: "busy",
+      upstream_rejected: "not_found",
+      upstream_unavailable: "provider_down",
+    };
+    if (byCode[ec]) throw new NinProviderError(byCode[ec], res.status);
+    if (res.status === 401 || res.status === 403) throw new NinProviderError("provider_auth", res.status);
+    if (res.status === 402) throw new NinProviderError("provider_balance", res.status);
+    if (res.status === 404) throw new NinProviderError("not_found", res.status);
+    if (res.status === 429) throw new NinProviderError("rate_limited", res.status);
+    if (res.status >= 500) throw new NinProviderError("provider_down", res.status);
     throw new NinProviderError("bad_response", res.status);
   }
-  const s = (v) => (typeof v === "string" ? v : "");
+
+  if (!body || typeof body !== "object") throw new NinProviderError("bad_response", res.status);
+  // 2AM wraps the result twice: body.data is the transaction and body.data.data is the NIMC record.
+  const tx = body.data && typeof body.data === "object" ? body.data : body;
+  const b = tx.data && typeof tx.data === "object" ? tx.data : tx;
+  const str = (v) => (typeof v === "string" ? v : "");
   const record = {
-    firstName: s(body?.firstName),
-    lastName: s(body?.lastName),
-    middleName: s(body?.middleName),
-    dateOfBirth: s(body?.dateOfBirth),
-    requestId: s(body?.requestId).slice(0, 64),
+    firstName: str(b.firstName),
+    lastName: str(b.lastName),
+    middleName: str(b.middleName),
+    dateOfBirth: str(b.dateOfBirth),
+    requestId: (str(b.requestId) || str(tx.requestId)).slice(0, 64),
   };
-  if (!record.firstName || !record.lastName || !record.dateOfBirth) throw new NinProviderError("bad_response", res.status);
+  if (!record.firstName || !record.lastName || !record.dateOfBirth) {
+    console.warn(`[nin] 2AM record is missing a field; keys received: ${Object.keys(b).join(",")}`); // names only
+    throw new NinProviderError("bad_response", res.status);
+  }
   return record;
 }
