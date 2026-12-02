@@ -101,10 +101,19 @@ export const cleanSubscriptionInput = (b = {}) => {
 };
 
 // ---------- plans ----------
-// Flat prices in kobo for each billing period of `months`. Laboratories pay per year, other providers per month. Change them here only.
+// Flat prices in kobo. Each provider type has a monthly and a yearly price. A payment of 12 months
+// uses the yearly price. Change prices here only.
 export const PLANS = {
-  laboratory: { key: "laboratory", name: "Laboratory (annual)", amountKobo: 10_000_000, months: 12, trialDays: 0 }, // NGN 100,000
-  standard: { key: "standard", name: "Provider (monthly)", amountKobo: 5_000_000, months: 1, trialDays: 30 }, // NGN 50,000 per month after a 30-day trial
+  laboratory: { key: "laboratory", name: "Laboratory", amountKobo: 3_000_000, monthlyKobo: 3_000_000, yearlyKobo: 30_000_000, months: 1, trialDays: 0 }, // NGN 30,000 a month or 300,000 a year
+  pharmacy: { key: "pharmacy", name: "Pharmacy", amountKobo: 3_000_000, monthlyKobo: 3_000_000, yearlyKobo: 30_000_000, months: 1, trialDays: 30 }, // NGN 30,000 a month or 300,000 a year
+  standard: { key: "standard", name: "Hospital", amountKobo: 5_000_000, monthlyKobo: 5_000_000, yearlyKobo: 50_000_000, months: 1, trialDays: 30 }, // NGN 50,000 a month or 500,000 a year
+};
+
+// Price of `months` months on a plan: whole years at the yearly price, the remainder at the monthly price.
+export const priceForMonths = (plan, months) => {
+  const m = Math.round(Number(months));
+  if (!plan || !Number.isFinite(m) || m < 1) return null;
+  return Math.floor(m / 12) * plan.yearlyKobo + (m % 12) * plan.monthlyKobo;
 };
 
 // Organisation types that pay. Insurers, government, NGOs, vendors and the like do not get a subscription.
@@ -112,7 +121,9 @@ const PAYING_TYPES = new Set(["healthcare_provider", "diagnostic", "pharmacy", "
 
 export const planForOrgType = (organizationType) => {
   if (!PAYING_TYPES.has(organizationType)) return null;
-  return organizationType === "diagnostic" ? PLANS.laboratory : PLANS.standard;
+  if (organizationType === "diagnostic") return PLANS.laboratory;
+  if (organizationType === "pharmacy") return PLANS.pharmacy;
+  return PLANS.standard;
 };
 
 export const trialSubscriptionFields = (plan, now = new Date()) => {

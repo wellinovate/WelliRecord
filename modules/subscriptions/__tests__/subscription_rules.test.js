@@ -70,15 +70,16 @@ test("admin input is validated", () => {
 import { PLANS, planForOrgType, trialSubscriptionFields } from "../subscription_rules.js";
 
 test("laboratories pay N100,000 a year, other providers N50,000 a month", () => {
-  assert.equal(PLANS.laboratory.amountKobo, 10_000_000);
-  assert.equal(PLANS.standard.amountKobo, 5_000_000);
-  assert.equal(PLANS.laboratory.months, 12);
-  assert.equal(PLANS.standard.months, 1);
+  assert.equal(PLANS.laboratory.monthlyKobo, 3_000_000);
+  assert.equal(PLANS.standard.monthlyKobo, 5_000_000);
+  assert.equal(PLANS.laboratory.yearlyKobo, 30_000_000);
+  assert.equal(PLANS.standard.yearlyKobo, 50_000_000);
 });
 
 test("labs get the laboratory plan, other providers the standard plan, non-providers none", () => {
   assert.equal(planForOrgType("diagnostic").key, "laboratory");
-  for (const t of ["healthcare_provider", "pharmacy", "individaul_provider"]) assert.equal(planForOrgType(t).key, "standard");
+  for (const t of ["healthcare_provider", "individaul_provider"]) assert.equal(planForOrgType(t).key, "standard");
+  assert.equal(planForOrgType("pharmacy").key, "pharmacy");
   for (const t of ["insurance", "government", "ngo", "vendor", "other", "healthtech", "telehealth"]) assert.equal(planForOrgType(t), null);
 });
 
@@ -93,7 +94,7 @@ test("standard providers get a 30-day trial; labs start on first payment", () =>
 
 test("a plan key sets the name and price unless the amount is given", () => {
   const r = cleanSubscriptionInput({ planKey: "laboratory" });
-  assert.equal(r.value.amountKobo, 10_000_000);
+  assert.equal(r.value.amountKobo, 3_000_000);
   assert.ok(cleanSubscriptionInput({ planKey: "gold" }).errors.length);
 });
 
@@ -108,4 +109,22 @@ test("a trial lapses like any subscription: 30 days, then grace, then suspended"
 test("a monthly provider who pays continues month by month from the old end date", () => {
   const s = { periodEnd: new Date("2026-12-18T00:00:00Z"), graceDays: 5 };
   assert.equal(nextPeriodEnd(s, PLANS.standard.months, new Date("2026-12-20T00:00:00Z")).toISOString(), "2027-01-18T00:00:00.000Z");
+});
+
+import { priceForMonths } from "../subscription_rules.js";
+
+test("a plan prices whole years at the yearly price and the rest monthly", () => {
+  assert.equal(priceForMonths(PLANS.laboratory, 1), 3_000_000);
+  assert.equal(priceForMonths(PLANS.laboratory, 12), 30_000_000);
+  assert.equal(priceForMonths(PLANS.laboratory, 13), 33_000_000);
+  assert.equal(priceForMonths(PLANS.laboratory, 24), 60_000_000);
+  assert.equal(priceForMonths(PLANS.pharmacy, 12), 30_000_000);
+  assert.equal(priceForMonths(PLANS.standard, 12), 50_000_000);
+  assert.equal(priceForMonths(PLANS.standard, 0), null);
+  assert.equal(priceForMonths(undefined, 12), null);
+});
+
+test("pharmacies keep the 30-day trial, labs have none", () => {
+  assert.equal(PLANS.pharmacy.trialDays, 30);
+  assert.equal(PLANS.laboratory.trialDays, 0);
 });
