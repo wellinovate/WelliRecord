@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { Subscription } from "./subscription_model.js";
-import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, trialSubscriptionFields, priceForMonths } from "./subscription_rules.js";
+import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, startingSubscriptionFields, priceForMonths } from "./subscription_rules.js";
 import { Account } from "../accounts/account_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { OrganizationMembership } from "../memberships/organization_membership_model.js";
@@ -57,6 +57,7 @@ const notify = async (organizationId, kind, sub, extra = {}) => {
     graceEndsOn: graceEndsAt(sub),
     newPeriodEndOn: sub.periodEnd,
     trial: Boolean(sub.trial),
+    firstPayment: !sub.trial && !(sub.payments || []).length,
     amountKobo: sub.amountKobo,
     periodMonths: PLANS[sub.planKey]?.months ?? 12,
     ...extra,
@@ -155,11 +156,11 @@ export const startSubscriptionScheduler = () => {
   }, POLL_MS).unref();
 };
 
-// Starts the free trial when a provider is approved. Labs have no trial: their subscription starts
-// with the first payment. Never throws, so an approval cannot fail because of this.
+// Creates the subscription when a provider is approved. There is no free trial: it starts already due,
+// so the grace period runs from approval. Never throws, so an approval cannot fail because of this.
 export const startTrialForProfile = async (profile, now = new Date()) => {
   try {
-    const fields = trialSubscriptionFields(planForOrgType(profile?.organizationType), now);
+    const fields = startingSubscriptionFields(planForOrgType(profile?.organizationType), now);
     if (!fields) return null;
     const exists = await Subscription.findOne({ organizationId: profile.accountId }).select("_id").lean();
     if (exists) return null;
@@ -170,11 +171,11 @@ export const startTrialForProfile = async (profile, now = new Date()) => {
   }
 };
 
-// For providers approved before subscriptions existed: starts their trial from today.
+// For providers approved before subscriptions existed: creates their subscription, due from today.
 export const startTrialsForApproved = async ({ dryRun = true, now = new Date() } = {}) => {
   const profiles = await OrganizationProfile.find({ verificationStatus: "approved" }).select("accountId organizationType organizationName").lean();
   const have = new Set((await Subscription.find({ organizationId: { $in: profiles.map((p) => p.accountId) } }).select("organizationId").lean()).map((s) => String(s.organizationId)));
-  const todo = profiles.filter((p) => !have.has(String(p.accountId)) && trialSubscriptionFields(planForOrgType(p.organizationType), now));
+  const todo = profiles.filter((p) => !have.has(String(p.accountId)) && startingSubscriptionFields(planForOrgType(p.organizationType), now));
   if (!dryRun) for (const p of todo) await startTrialForProfile(p, now);
   return { dryRun, count: todo.length, organisations: todo.map((p) => p.organizationName) };
 };

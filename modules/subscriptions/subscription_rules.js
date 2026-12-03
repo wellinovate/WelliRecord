@@ -105,8 +105,8 @@ export const cleanSubscriptionInput = (b = {}) => {
 // uses the yearly price. Change prices here only.
 export const PLANS = {
   laboratory: { key: "laboratory", name: "Laboratory", amountKobo: 3_000_000, monthlyKobo: 3_000_000, yearlyKobo: 30_000_000, months: 1, trialDays: 0 }, // NGN 30,000 a month or 300,000 a year
-  pharmacy: { key: "pharmacy", name: "Pharmacy", amountKobo: 3_000_000, monthlyKobo: 3_000_000, yearlyKobo: 30_000_000, months: 1, trialDays: 30 }, // NGN 30,000 a month or 300,000 a year
-  standard: { key: "standard", name: "Hospital", amountKobo: 5_000_000, monthlyKobo: 5_000_000, yearlyKobo: 50_000_000, months: 1, trialDays: 30 }, // NGN 50,000 a month or 500,000 a year
+  pharmacy: { key: "pharmacy", name: "Pharmacy", amountKobo: 3_000_000, monthlyKobo: 3_000_000, yearlyKobo: 30_000_000, months: 1, trialDays: 0 }, // NGN 30,000 a month or 300,000 a year
+  standard: { key: "standard", name: "Hospital", amountKobo: 5_000_000, monthlyKobo: 5_000_000, yearlyKobo: 50_000_000, months: 1, trialDays: 0 }, // NGN 50,000 a month or 500,000 a year
 };
 
 // Price of `months` months on a plan: whole years at the yearly price, the remainder at the monthly price.
@@ -135,4 +135,12 @@ export const trialSubscriptionFields = (plan, now = new Date()) => {
     trial: true,
     periodEnd: new Date(now.getTime() + plan.trialDays * DAY),
   };
+};
+
+// What an approved provider starts with. A plan with trial days starts on a trial. A plan with none
+// starts already due: the period ends now, so the grace period runs from approval and the provider is
+// suspended after it unless a payment is recorded.
+export const startingSubscriptionFields = (plan, now = new Date()) => {
+  if (!plan) return null;
+  return trialSubscriptionFields(plan, now) || { planKey: plan.key, plan: plan.name, amountKobo: plan.amountKobo, trial: false, periodEnd: new Date(now.getTime()) };
 };
