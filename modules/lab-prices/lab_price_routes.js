@@ -1,6 +1,7 @@
 import express from "express";
 import { protect } from "../auth/auth_middleware.js";
 import { restrictClinicalScope } from "../auth/clinical_scope_middleware.js";
+import { requireOrgVerified } from "../organizations/require_org_verified_middleware.js";
 import { requirePermission } from "../team/require_permission_middleware.js";
 import { resolveActorContext } from "../vitals/vital_service.js";
 import { LabPrice } from "./lab_price_model.js";
@@ -19,8 +20,8 @@ const orgOnly = async (req, res, next) => {
 const ownerOnly = (req, res, next) =>
   req.labOrg?.isOwner ? next() : res.status(403).json({ success: false, message: "Only the organisation owner can change prices." });
 
-const read = [protect, restrictClinicalScope("lab-orders"), requirePermission("view_lab_orders"), orgOnly];
-const write = [protect, restrictClinicalScope("lab-orders"), requirePermission("write_lab_results"), orgOnly, ownerOnly];
+const read = [protect, requireOrgVerified, restrictClinicalScope("lab-orders"), requirePermission("view_lab_orders"), orgOnly];
+const write = [protect, requireOrgVerified, restrictClinicalScope("lab-orders"), requirePermission("write_lab_results"), orgOnly, ownerOnly];
 
 router.get("/", ...read, async (req, res, next) => {
   try {
