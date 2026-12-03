@@ -3,7 +3,8 @@ import { protect } from "../auth/auth_middleware.js";
 import { Subscription } from "./subscription_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { Account } from "../accounts/account_model.js";
-import { PLANS, planForOrgType, priceForMonths } from "./subscription_rules.js";
+import { PLANS, planForOrgType } from "./subscription_rules.js";
+import { priceWithVatKobo } from "./invoice_rules.js";
 import { recordSubscriptionPayment, resolveOrganizationAccountId } from "./subscription_service.js";
 import { buildReference, parseReference, validSignature, checkVerifiedTransaction, monthsForInterval, monthsFromTransaction } from "./subscription_paystack_core.js";
 
@@ -33,7 +34,7 @@ export const settleReference = async (reference) => {
   if (!plan) return { ok: false, reason: "no_plan" };
   const tx = await paystack(`/transaction/verify/${encodeURIComponent(reference)}`);
   const months = monthsFromTransaction(tx, plan.months);
-  const check = checkVerifiedTransaction(tx, { reference, expectedKobo: priceForMonths(plan, months) });
+  const check = checkVerifiedTransaction(tx, { reference, expectedKobo: priceWithVatKobo(plan, months) });
   if (!check.ok) return check;
   const out = await recordSubscriptionPayment({ organizationId, months, amountKobo: tx.amount, reference, source: "paystack", recordedBy: "paystack" });
   return { ok: true, duplicate: out.duplicate, resumed: Boolean(out.resumed) };
@@ -70,7 +71,7 @@ subscriptionCheckout.post("/me/checkout", protect, async (req, res, next) => {
     const email = req.user?.email || (await Account.findById(req.user?.sub).select("email").lean())?.email;
     if (!email) return res.status(400).json({ success: false, message: "Your account has no email address for the receipt." });
     const months = monthsForInterval(req.body?.interval);
-    const amountKobo = priceForMonths(plan, months);
+    const amountKobo = priceWithVatKobo(plan, months);
     const reference = buildReference(organizationId);
     const base = process.env.FRONTEND_URL || "https://www.wellirecord.com";
     const data = await paystack("/transaction/initialize", {
