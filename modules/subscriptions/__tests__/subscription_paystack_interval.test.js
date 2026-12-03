@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, priceForMonths } from "../subscription_rules.js";
+import { PLANS } from "../subscription_rules.js";
+import { priceWithVatKobo } from "../invoice_rules.js";
 import { monthsForInterval, monthsFromTransaction, checkVerifiedTransaction } from "../subscription_paystack_core.js";
 
 test("yearly is the only way to ask for 12 months", () => {
@@ -23,9 +24,9 @@ test("unexpected months fall back to the plan default", () => {
 
 test("a yearly lab checkout must be paid at the yearly price", () => {
   const ref = "ws-aaaaaaaaaaaaaaaaaaaaaaaa-00000000";
-  const expected = priceForMonths(PLANS.laboratory, 12);
-  assert.equal(expected, 30_000_000);
-  assert.equal(checkVerifiedTransaction({ status: "success", reference: ref, currency: "NGN", amount: 30_000_000 }, { reference: ref, expectedKobo: expected }).ok, true);
+  const expected = priceWithVatKobo(PLANS.laboratory, 12);
+  assert.equal(expected, 32_250_000);
+  assert.equal(checkVerifiedTransaction({ status: "success", reference: ref, currency: "NGN", amount: 32_250_000 }, { reference: ref, expectedKobo: expected }).ok, true);
   const short = checkVerifiedTransaction({ status: "success", reference: ref, currency: "NGN", amount: 3_000_000 }, { reference: ref, expectedKobo: expected });
   assert.equal(short.ok, false);
   assert.equal(short.reason, "underpaid");

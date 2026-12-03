@@ -675,7 +675,7 @@ export const sendSubscriptionNoticeEmail = async ({ email, kind, organizationNam
   const texts = {
     ended: firstPayment ? {
       subject: "Your WelliRecord subscription payment is due",
-      body: `<p>The WelliRecord subscription for <b>${org}</b> is now due.${price ? ` The price is ${price} ${periodMonths === 1 ? "per month" : periodMonths === 12 ? "per year" : `for ${periodMonths} months`}. A yearly payment costs ten months of the monthly price.` : ""}</p><p>Pay by bank transfer to Wellinovate Ltd, UBA, account number 1031330940, then send the transfer reference to inquiry@wellirecord.com so we can record it.</p><p>You have until <b>${fmt(graceEndsOn)}</b> to pay. Everything keeps working until then. If we do not receive payment by that date, your provider profile is suspended until you pay.</p>`,
+      body: `<p>The WelliRecord subscription for <b>${org}</b> is now due.${price ? ` The price is ${price} ${periodMonths === 1 ? "per month" : periodMonths === 12 ? "per year" : `for ${periodMonths} months`}. A yearly payment costs ten months of the monthly price.` : ""}</p><p>Pay by bank transfer to Wellinovate Ltd, UBA, account number 1031330940, then send the receipt of payment to inquiry@wellinovate.com or on WhatsApp to 09062002094. VAT is added to the price above, and your invoice with the total was sent in a separate email.</p><p>You have until <b>${fmt(graceEndsOn)}</b> to pay. Everything keeps working until then. If we do not receive payment by that date, your provider profile is suspended until you pay.</p>`,
     } : {
       subject: trial ? "Your WelliRecord free trial has ended" : "Your WelliRecord subscription has ended",
       body: `<p>The WelliRecord ${trial ? "free trial" : "subscription"} for <b>${org}</b> ended on ${fmt(periodEndOn)}.${trial && price ? ` To continue, pay the subscription of ${price} ${periodMonths === 1 ? "per month" : periodMonths === 12 ? "per year" : `for ${periodMonths} months`}.` : ""}</p><p>You have until <b>${fmt(graceEndsOn)}</b> to renew. Everything keeps working until then. If we do not receive payment by that date, your provider profile is suspended until you pay.</p>`,
@@ -713,5 +713,11 @@ export const sendSubscriptionNoticeEmail = async ({ email, kind, organizationNam
     console.error("Resend rejected the subscription email:", response.error);
     throw new Error("EMAIL_SEND_FAILED");
   }
+  return response;
+};
+
+export const sendSubscriptionInvoiceEmail = async ({ email, subject, html }) => {
+  const response = await resend.emails.send({ from: "WelliRecord <noreply@send.wellirecord.com>", to: email, subject, html });
+  if (response?.error) throw new Error("EMAIL_SEND_FAILED");
   return response;
 };

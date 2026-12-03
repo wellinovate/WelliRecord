@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { Subscription } from "./subscription_model.js";
 import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, startingSubscriptionFields, priceForMonths } from "./subscription_rules.js";
+import { issueInvoice, markInvoicePaid, retryUnsentInvoices } from "./invoice_service.js";
+import { priceWithVatKobo } from "./invoice_rules.js";
 import { Account } from "../accounts/account_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { OrganizationMembership } from "../memberships/organization_membership_model.js";
@@ -92,7 +94,11 @@ export const runSubscriptionSweep = async (now = new Date()) => {
       for (const kind of noticesDue(sub, now)) {
         const ok = await notify(sub.organizationId, kind, sub);
         if (!ok) continue; // retried at the next sweep
-        if (kind === "ended") { sub.endedNoticeFor = stamp; ended++; }
+        if (kind === "ended") {
+          sub.endedNoticeFor = stamp;
+          ended++;
+          await issueInvoice({ organizationId: sub.organizationId, kind: (sub.payments || []).length ? "renewal" : "first", now });
+        }
         if (kind === "suspended") { sub.suspendedNoticeFor = stamp; suspended++; }
       }
       if (sub.status !== state) {
@@ -105,6 +111,7 @@ export const runSubscriptionSweep = async (now = new Date()) => {
       console.error("Subscription sweep failed for one organisation:", e?.message);
     }
   }
+  await retryUnsentInvoices().catch((e) => console.error("Invoice retry failed:", e?.message));
   return { checked: subs.length, ended, suspended };
 };
 
@@ -127,12 +134,13 @@ export const recordSubscriptionPayment = async ({ organizationId, months, amount
 
   const wasState = subscriptionState(sub, now);
   const end = nextPeriodEnd(sub, months, now);
-  sub.payments.push({ reference: ref, amountKobo: Number.isFinite(Number(amountKobo)) ? Number(amountKobo) : (priceForMonths(PLANS[sub.planKey], months) ?? Math.round((sub.amountKobo * months) / (PLANS[sub.planKey]?.months || months))), months, source, recordedBy, paidAt: now, periodEndAfter: end });
+  sub.payments.push({ reference: ref, amountKobo: Number.isFinite(Number(amountKobo)) ? Number(amountKobo) : (priceWithVatKobo(PLANS[sub.planKey], months) ?? Math.round((sub.amountKobo * months) / (PLANS[sub.planKey]?.months || months))), months, source, recordedBy, paidAt: now, periodEndAfter: end });
   sub.periodEnd = end;
   sub.status = "active";
   sub.trial = false;
   if (wasState === "suspended") sub.resumedAt = now;
   await sub.save();
+  await markInvoicePaid({ organizationId, reference: ref, now });
   await OrganizationProfile.updateOne({ accountId: organizationId }, { $set: { subscriptionSuspended: false } });
   if (wasState === "suspended") await notify(organizationId, "resumed", sub);
   return { duplicate: false, resumed: wasState === "suspended", subscription: sub };
@@ -164,7 +172,9 @@ export const startTrialForProfile = async (profile, now = new Date()) => {
     if (!fields) return null;
     const exists = await Subscription.findOne({ organizationId: profile.accountId }).select("_id").lean();
     if (exists) return null;
-    return await Subscription.create({ organizationId: profile.accountId, ...fields });
+    const created = await Subscription.create({ organizationId: profile.accountId, ...fields });
+    await issueInvoice({ organizationId: profile.accountId, kind: "first", now });
+    return created;
   } catch (e) {
     console.error("Starting the subscription trial failed:", e?.message);
     return null;
