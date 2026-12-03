@@ -1,6 +1,7 @@
 import express from "express";
 import { protect } from "../auth/auth_middleware.js";
 import { restrictClinicalScope } from "../auth/clinical_scope_middleware.js";
+import { requireOrgVerified } from "../organizations/require_org_verified_middleware.js";
 import { requirePermission } from "../team/require_permission_middleware.js";
 import { requireWriteConsent } from "../access/require_write_consent_middleware.js";
 import { validate } from "../../shared/middlewares/validator.js";
@@ -29,6 +30,7 @@ const upload = createUpload({ maxSizeMB: 50, allowedMimeTypes: RADIOLOGY_MIME_TY
 router.get(
   "/",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("view_radiology_orders"),
   getAllRadiologyOrdersController,
@@ -37,6 +39,7 @@ router.get(
 router.post(
   "/",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("create_radiology_orders"),
   validate(createRadiologyOrderSchema),
@@ -47,6 +50,7 @@ router.post(
 router.patch(
   "/:id/status",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("view_radiology_orders"),
   validate(updateRadiologyOrderStatusSchema),
@@ -56,6 +60,7 @@ router.patch(
 router.post(
   "/:id/images",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("write_radiology_reports"),
   upload.single("file"),
@@ -65,6 +70,7 @@ router.post(
 router.patch(
   "/:id/report",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("write_radiology_reports"),
   validate(publishRadiologyReportSchema),
@@ -74,6 +80,7 @@ router.patch(
 router.post(
   "/:id/review",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("approve_radiology_reports"),
   reviewRadiologyReportController,
@@ -82,6 +89,7 @@ router.post(
 router.put(
   "/:id/patient-note",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("write_radiology_reports"),
   setRadiologyNoteController,
@@ -90,6 +98,7 @@ router.put(
 router.post(
   "/:id/release",
   protect,
+  requireOrgVerified,
   restrictClinicalScope("radiology"),
   requirePermission("write_radiology_reports"),
   releaseRadiologyReportController,

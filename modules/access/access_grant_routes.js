@@ -8,6 +8,7 @@ import {
 } from "./access_grant_controller.js";
 import { createShareLinkController } from "./bridge_controller.js";
 import { protect } from "../auth/auth_middleware.js";
+import { requireOrgVerified } from "../organizations/require_org_verified_middleware.js";
 import { requestWalkInConsent, confirmWalkInConsent } from "./walk_in_consent_controller.js";
 
 const router = express.Router();
@@ -28,7 +29,7 @@ router.get("/organization/me", getMyGrantedAccessAsProvider);
 router.patch("/:grantId/revoke", revokeAccessGrant);
 
 router.get("/provider/patients/:patientId/vitals", getPatientVitalsForProvider);
-router.post("/walk-in/request", requestWalkInConsent);
-router.post("/walk-in/:requestId/confirm", confirmWalkInConsent);
+router.post("/walk-in/request", requireOrgVerified, requestWalkInConsent);
+router.post("/walk-in/:requestId/confirm", requireOrgVerified, confirmWalkInConsent);
 
 export default router;

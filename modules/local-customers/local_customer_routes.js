@@ -1,5 +1,6 @@
 import express from "express";
 import { protect } from "../auth/auth_middleware.js";
+import { requireOrgVerified } from "../organizations/require_org_verified_middleware.js";
 import {
   importLocalCustomersController,
   getLocalCustomersController,
@@ -24,24 +25,24 @@ router.post("/claim/:token", protect, claimRecordController);
 
 // ─── Protected provider routes ────────────────────────────────────────────────
 // GET /api/v1/local-customers/stats
-router.get("/stats", protect, getLocalCustomerStatsController);
+router.get("/stats", protect, requireOrgVerified, getLocalCustomerStatsController);
 
 // GET /api/v1/local-customers?page=1&limit=20&matchStatus=new&search=john
-router.get("/", protect, getLocalCustomersController);
+router.get("/", protect, requireOrgVerified, getLocalCustomersController);
 
 // POST /api/v1/local-customers/import  body: { rows: [...] }
-router.post("/import", protect, importLocalCustomersController);
+router.post("/import", protect, requireOrgVerified, importLocalCustomersController);
 
 // POST /api/v1/local-customers/bulk-invite  body: { ids?: [...] }
-router.post("/bulk-invite", protect, bulkSendInvitationsController);
+router.post("/bulk-invite", protect, requireOrgVerified, bulkSendInvitationsController);
 
 // POST /api/v1/local-customers/:id/invite
-router.post("/:id/invite", protect, sendInvitationController);
+router.post("/:id/invite", protect, requireOrgVerified, sendInvitationController);
 
 // PATCH /api/v1/local-customers/:id/confirm-match  body: { userId }
-router.patch("/:id/confirm-match", protect, confirmMatchController);
+router.patch("/:id/confirm-match", protect, requireOrgVerified, confirmMatchController);
 
 // PATCH /api/v1/local-customers/:id/dismiss-match
-router.patch("/:id/dismiss-match", protect, dismissMatchController);
+router.patch("/:id/dismiss-match", protect, requireOrgVerified, dismissMatchController);
 
 export default router;

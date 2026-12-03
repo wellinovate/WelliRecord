@@ -65,6 +65,11 @@ const applyDecision = async ({ id, reviewerId, status, note, setLicensed }) => {
     throw new AppError("Verification request not found", 404, "VERIFICATION_NOT_FOUND");
   }
 
+  // Approval opens access to patient data, so it needs a document to have been submitted.
+  if (status === "approved" && !profile.verificationDocumentUrl) {
+    throw new AppError("This organisation has not submitted a verification document.", 400, "NO_VERIFICATION_DOCUMENT");
+  }
+
   profile.verificationStatus = status;
   profile.verificationDecisionNote = note || null;
   profile.verificationReviewedBy = reviewerId || null;
