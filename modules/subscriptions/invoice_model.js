@@ -32,10 +32,11 @@ const invoiceSchema = new Schema(
     paidAt: { type: Date, default: null },
     paymentReference: { type: String, default: "" },
   },
-  { timestamps: true },
+  { timestamps: true, collection: "subscription_invoices" },
 );
 
 const counterSchema = new Schema({ _id: String, seq: { type: Number, default: 0 } });
 
-export const Invoice = mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);
-export const InvoiceCounter = mongoose.models.InvoiceCounter || mongoose.model("InvoiceCounter", counterSchema);
+// Named SubscriptionInvoice: the billing module already registers a model called "Invoice".
+export const Invoice = mongoose.models.SubscriptionInvoice || mongoose.model("SubscriptionInvoice", invoiceSchema);
+export const InvoiceCounter = mongoose.models.SubscriptionInvoiceCounter || mongoose.model("SubscriptionInvoiceCounter", counterSchema, "subscription_invoice_counters");
