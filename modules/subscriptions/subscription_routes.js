@@ -65,7 +65,7 @@ router.post("/:organizationId/payments", protect, requireAdmin, async (req, res,
   }
 });
 
-// Starts the free trial, from today, for approved providers that have no subscription. Preview first: { "dryRun": true }.
+// Creates the subscription, due from today, for approved providers that have none. Preview first: { "dryRun": true }.
 router.post("/start-trials", protect, requireAdmin, async (req, res, next) => {
   try { res.json({ success: true, data: await startTrialsForApproved({ dryRun: req.body?.dryRun !== false }) }); } catch (e) { next(e); }
 });

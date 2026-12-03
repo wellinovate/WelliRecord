@@ -67,7 +67,7 @@ test("admin input is validated", () => {
   assert.equal(ok.value.plan, "Clinic");
 });
 
-import { PLANS, planForOrgType, trialSubscriptionFields } from "../subscription_rules.js";
+import { PLANS, planForOrgType, trialSubscriptionFields, startingSubscriptionFields } from "../subscription_rules.js";
 
 test("laboratories pay N100,000 a year, other providers N50,000 a month", () => {
   assert.equal(PLANS.laboratory.monthlyKobo, 3_000_000);
@@ -83,13 +83,17 @@ test("labs get the laboratory plan, other providers the standard plan, non-provi
   for (const t of ["insurance", "government", "ngo", "vendor", "other", "healthtech", "telehealth"]) assert.equal(planForOrgType(t), null);
 });
 
-test("standard providers get a 30-day trial; labs start on first payment", () => {
+test("no plan has a trial; an approved provider starts already due", () => {
   const now = new Date("2026-11-18T00:00:00Z");
-  const t = trialSubscriptionFields(PLANS.standard, now);
-  assert.equal(t.periodEnd.toISOString(), "2026-12-18T00:00:00.000Z");
-  assert.equal(t.trial, true);
-  assert.equal(trialSubscriptionFields(PLANS.laboratory, now), null);
-  assert.equal(trialSubscriptionFields(null, now), null);
+  for (const plan of [PLANS.laboratory, PLANS.pharmacy, PLANS.standard]) {
+    assert.equal(plan.trialDays, 0);
+    assert.equal(trialSubscriptionFields(plan, now), null);
+    const f = startingSubscriptionFields(plan, now);
+    assert.equal(f.trial, false);
+    assert.equal(f.periodEnd.toISOString(), now.toISOString());
+    assert.equal(f.planKey, plan.key);
+  }
+  assert.equal(startingSubscriptionFields(null, now), null);
 });
 
 test("a plan key sets the name and price unless the amount is given", () => {
@@ -98,10 +102,9 @@ test("a plan key sets the name and price unless the amount is given", () => {
   assert.ok(cleanSubscriptionInput({ planKey: "gold" }).errors.length);
 });
 
-test("a trial lapses like any subscription: 30 days, then grace, then suspended", () => {
-  const t = trialSubscriptionFields(PLANS.standard, new Date("2026-11-18T00:00:00Z"));
+test("an unpaid approved provider gets the grace period from approval, then is suspended", () => {
+  const t = startingSubscriptionFields(PLANS.laboratory, new Date("2026-12-18T00:00:00Z"));
   const s = { ...t, graceDays: 5 };
-  assert.equal(subscriptionState(s, new Date("2026-12-10T00:00:00Z")), "active");
   assert.equal(subscriptionState(s, new Date("2026-12-20T00:00:00Z")), "grace");
   assert.equal(subscriptionState(s, new Date("2026-12-24T00:00:00Z")), "suspended");
 });
@@ -124,7 +127,8 @@ test("a plan prices whole years at the yearly price and the rest monthly", () =>
   assert.equal(priceForMonths(undefined, 12), null);
 });
 
-test("pharmacies keep the 30-day trial, labs have none", () => {
-  assert.equal(PLANS.pharmacy.trialDays, 30);
-  assert.equal(PLANS.laboratory.trialDays, 0);
+test("a first payment on a due subscription starts the period from the payment date", () => {
+  const t = startingSubscriptionFields(PLANS.pharmacy, new Date("2026-12-18T00:00:00Z"));
+  const s = { ...t, graceDays: 5 };
+  assert.equal(nextPeriodEnd(s, 1, new Date("2026-12-20T00:00:00Z")).toISOString(), "2027-01-18T00:00:00.000Z");
 });
