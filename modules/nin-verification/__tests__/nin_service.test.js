@@ -16,6 +16,8 @@ function makeDeps(over = {}) {
     countAllAttempts: async () => 0,
     recordAttempt: async (r) => { calls.attempts.push(r); },
     markVerified: async (id, at) => { calls.verified.push([id, at]); },
+    acquireLock: async () => { calls.locks = (calls.locks || 0) + 1; return true; },
+    releaseLock: async () => { calls.released = (calls.released || 0) + 1; },
     lookup: async () => { calls.lookups++; return REC; },
     ...over,
   };
@@ -103,4 +105,19 @@ test("the daily cap across all accounts stops lookups", async () => {
 test("a missing profile is a 404", async () => {
   const { r } = await run({}, { getProfile: async () => null });
   assert.equal(r.status, 404);
+});
+
+test("a second check while one is running is refused and makes no lookup", async () => {
+  const { r, calls } = await run({}, { acquireLock: async () => false });
+  assert.equal(r.status, 429);
+  assert.equal(r.code, "in_progress");
+  assert.equal(calls.lookups, 0);
+});
+
+test("the lock is released after a success and after a provider error", async () => {
+  const ok = await run({});
+  assert.equal(ok.calls.released, 1);
+  const bad = await run({}, { lookup: async () => { throw new NinProviderError("provider_down"); } });
+  assert.equal(bad.r.status, 502);
+  assert.equal(bad.calls.released, 1);
 });

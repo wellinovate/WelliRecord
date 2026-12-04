@@ -54,6 +54,8 @@ const userProfileSchema = new Schema(
     identityVerifiedAt: { type: Date },
     identityVerifiedBy: { type: String, trim: true },
     identityVerifiedMethod: { type: String, trim: true },
+    // Held while a NIN lookup runs, so one account cannot run paid lookups in parallel.
+    ninLockUntil: { type: Date },
     lastActiveAt: { type: Date, index: true },
 
     fullName: {

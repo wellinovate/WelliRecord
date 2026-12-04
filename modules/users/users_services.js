@@ -1,3 +1,4 @@
+import { identityFieldsChanged } from "../nin-verification/nin_core.js";
 import { generateUsername } from "../../shared/utils/generateUsername.js";
 import { UserProfile } from "./user_profile_model.js";
 import { Account } from "../accounts/account_model.js";
@@ -597,9 +598,15 @@ export const updateUserProfileService = async ({ userId, payload }) => {
     throw new Error("No valid fields provided for update");
   }
 
+  // Changing the name or date of birth after a NIN check removes the verified status.
+  const update = { $set: updateData };
+  if (profile.identityVerifiedAt && identityFieldsChanged(profile, updateData)) {
+    update.$unset = { identityVerifiedAt: "", identityVerifiedBy: "", identityVerifiedMethod: "" };
+  }
+
   const updatedProfile = await UserProfile.findByIdAndUpdate(
     profile._id,
-    { $set: updateData },
+    update,
     { new: true, runValidators: true },
   ).lean();
 

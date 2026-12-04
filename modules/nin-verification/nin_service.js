@@ -3,6 +3,7 @@ import { COUNTED_OUTCOMES, MAX_COUNTED_ATTEMPTS, cleanNin, matchIdentity, profil
 import { NinProviderError, ninConfig } from "./nin_client.js";
 
 const DAY_MS = 24 * 3600_000;
+const LOCK_MS = 60_000;
 
 const fail = (status, code, message) => ({ ok: false, status, code, message });
 
@@ -24,6 +25,16 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
     return fail(422, "profile_incomplete", "Add your full name and date of birth to your profile first, then try again.");
   }
 
+  // One lookup at a time per account: the attempt count below is read before the paid call and written after it.
+  const locked = await deps.acquireLock(accountId, new Date(now().getTime() + LOCK_MS));
+  if (!locked) return fail(429, "in_progress", "A check is already running. Wait a moment and try again.");
+  try {
+    return await runCheck();
+  } finally {
+    await deps.releaseLock(accountId).catch(() => {});
+  }
+
+  async function runCheck() {
   const since = new Date(now().getTime() - DAY_MS);
   const used = await deps.countAttempts(accountId, since, COUNTED_OUTCOMES);
   if (used >= MAX_COUNTED_ATTEMPTS) {
@@ -63,4 +74,5 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
   await deps.markVerified(accountId, verifiedAt);
   await deps.recordAttempt({ accountId, outcome: "verified", requestId: record.requestId, consentAt });
   return { ok: true, status: 200, already: false, verifiedAt };
+  }
 }

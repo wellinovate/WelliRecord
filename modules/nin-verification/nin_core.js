@@ -74,3 +74,16 @@ export function matchIdentity(profile, record) {
   const dob = dobMatches(profile?.dateOfBirth, record?.dateOfBirth);
   return { name, dob, ok: name && dob };
 }
+
+/**
+ * True when a profile update changes the name or date of birth that a NIN check compared. Used to clear the
+ * verified flag, so a patient cannot verify with one identity and then edit the profile to another.
+ */
+export function identityFieldsChanged(profile, update) {
+  const nameFields = ["fullName", "firstName", "middleName", "lastName"];
+  for (const f of nameFields) {
+    if (f in (update || {}) && normalizeName(update[f]) !== normalizeName(profile?.[f])) return true;
+  }
+  if ("dateOfBirth" in (update || {}) && lagosDate(update.dateOfBirth) !== lagosDate(profile?.dateOfBirth)) return true;
+  return false;
+}
