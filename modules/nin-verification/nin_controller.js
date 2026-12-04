@@ -15,6 +15,16 @@ const deps = {
       { accountId },
       { $set: { identityVerifiedAt: at, identityVerifiedBy: "system", identityVerifiedMethod: "nin_2am" } },
     ),
+  // Atomic: succeeds only when no lock is held or the last one has expired.
+  acquireLock: async (accountId, until) =>
+    Boolean(
+      await UserProfile.findOneAndUpdate(
+        { accountId, $or: [{ ninLockUntil: { $exists: false } }, { ninLockUntil: null }, { ninLockUntil: { $lt: new Date() } }] },
+        { $set: { ninLockUntil: until } },
+        { projection: "_id" },
+      ).lean(),
+    ),
+  releaseLock: (accountId) => UserProfile.updateOne({ accountId }, { $unset: { ninLockUntil: "" } }),
   lookup: lookupNin,
 };
 

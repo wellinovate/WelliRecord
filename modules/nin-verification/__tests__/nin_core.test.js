@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanNin, dobMatches, lagosDate, matchIdentity, namesMatch, normalizeName, profileComplete } from "../nin_core.js";
+import { identityFieldsChanged, cleanNin, dobMatches, lagosDate, matchIdentity, namesMatch, normalizeName, profileComplete } from "../nin_core.js";
 
 test("an NIN is exactly 11 digits; spaces and dashes are ignored", () => {
   assert.equal(cleanNin("11111111111"), "11111111111");
@@ -48,4 +48,13 @@ test("a profile needs two names and a date of birth before a paid lookup", () =>
   assert.equal(profileComplete({ fullName: "Chinedu Okafor", dateOfBirth: "1990-05-14" }), true);
   assert.equal(profileComplete({ fullName: "Chinedu", dateOfBirth: "1990-05-14" }), false);
   assert.equal(profileComplete({ fullName: "Chinedu Okafor" }), false);
+});
+
+test("only a real change to the name or date of birth counts as an identity change", () => {
+  const p = { fullName: "Chinedu Okafor", dateOfBirth: new Date("1990-05-14T00:00:00Z") };
+  assert.equal(identityFieldsChanged(p, { phone: "0800" }), false);
+  assert.equal(identityFieldsChanged(p, { fullName: "chinedu  OKAFOR" }), false);
+  assert.equal(identityFieldsChanged(p, { dateOfBirth: new Date("1990-05-14T00:00:00Z") }), false);
+  assert.equal(identityFieldsChanged(p, { fullName: "Chinedu Eze" }), true);
+  assert.equal(identityFieldsChanged(p, { dateOfBirth: new Date("1991-01-01T00:00:00Z") }), true);
 });
