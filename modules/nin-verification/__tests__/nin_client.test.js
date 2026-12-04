@@ -13,10 +13,10 @@ const ENVELOPE = { status: true, code: 200, message: "Verification successful.",
 const reply = (status, body) => async () => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 
 test("it is off until both the key and the request reason are set", () => {
-  assert.equal(ninConfig({}).enabled, false);
   assert.equal(ninConfig({ TWOAM_API_KEY: "k" }).enabled, false);
+  assert.equal(ninConfig({}).enabled, false);
+  assert.equal(ninConfig({ TWOAM_REQUEST_REASON: "r" }).enabled, false);
   assert.equal(ninConfig(env).enabled, false); // the hash secret is also required
-  assert.equal(ninConfig(env).enabled, true);
   assert.equal(ninConfig(env).baseUrl, "https://example.test");
   assert.equal(ninConfig({ TWOAM_API_KEY: "k", TWOAM_REQUEST_REASON: "r", NIN_HASH_SECRET: "x".repeat(16) }).enabled, true);
   assert.equal(ninConfig({ TWOAM_API_KEY: "k", TWOAM_REQUEST_REASON: "r" }).enabled, false);
