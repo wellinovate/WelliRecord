@@ -54,6 +54,8 @@ const userProfileSchema = new Schema(
     identityVerifiedAt: { type: Date },
     identityVerifiedBy: { type: String, trim: true },
     identityVerifiedMethod: { type: String, trim: true },
+    // Keyed one-way fingerprint of the verified NIN, so one NIN links to one account. Never the NIN itself.
+    ninHash: { type: String, select: false }, // hidden from every normal read
     // Held while a NIN lookup runs, so one account cannot run paid lookups in parallel.
     ninLockUntil: { type: Date },
     lastActiveAt: { type: Date, index: true },
@@ -213,6 +215,8 @@ const userProfileSchema = new Schema(
 );
 
 userProfileSchema.index({ fullName: "text", username: "text" });
+// One NIN links to one account. Partial, so profiles without a fingerprint do not clash.
+userProfileSchema.index({ ninHash: 1 }, { unique: true, partialFilterExpression: { ninHash: { $type: "string" } } });
 
 // A new profile gets a WelliID like WR-ABJ1-2RWR. The state to use is the registrationState hint set by
 // the signup code; with none, the ID carries the "not stated" region (UNK). The unique index on wrId is

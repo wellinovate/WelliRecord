@@ -6,7 +6,7 @@ both match, the profile gets `identityVerifiedAt`, `identityVerifiedBy: "system"
 
 ## What is stored
 
-- On the profile: the three fields above. Nothing else from the NIN record.
+- On the profile: the three fields above, plus `ninHash`: an HMAC-SHA256 fingerprint of the NIN made with `NIN_HASH_SECRET`. It cannot be turned back into the NIN without the secret, is hidden from normal reads, and has a unique index so one NIN links to one account. Nothing else from the NIN record.
 - In `NinAttempt` (90 days): account id, outcome (`verified`, `mismatch`, `not_found`, `provider_error`), 2AM's request id,
   the time the patient agreed.
 - Never stored or logged: the NIN, the name, date of birth, photo, address or any other field returned by 2AM.
@@ -24,6 +24,7 @@ A mismatch never says which field differed or echoes anything from the record.
 
 ## Settings (Render, backend service)
 
+- `NIN_HASH_SECRET`: a long random string (32+ characters). Required: the feature stays off without it. Keep it safe and never change it, because a new secret makes every saved fingerprint stop matching.
 - `TWOAM_API_KEY`: the 2AM key. `nv_test_` keys are sandbox, `nv_live_` keys are live and bill the 2AM wallet.
 - `TWOAM_REQUEST_REASON`: a key from `GET https://nin-api.2am.ng/v1/verify/request-reasons` that honestly describes
   the purpose. The feature stays off until this is set; there is no default.
@@ -41,7 +42,13 @@ looked up again.
 - The 2AM error body format is not documented to us. Errors are mapped by HTTP status only: 401/403 auth, 402 balance,
   404 not found, 429 rate limited, 5xx down. If 2AM reports "NIN not found" with another status it shows as a
   provider error and does not use up an attempt.
-- The same NIN can verify more than one account. Preventing that needs a stored keyed hash of the NIN, which is a
-  decision about what we keep.
+- The account's phone number must be one of the numbers on the NIN record (`NIN_REQUIRE_PHONE_MATCH`, on by default; set to
+  `false` to turn it off). Someone who only knows another person's NIN, name and date of birth does not hold their phone. A
+  patient whose NIMC phone is old sees `phone_mismatch` and must contact support. The phone from the record is compared in
+  memory and never stored or logged.
+- A NIN already linked to another account is refused (409 `nin_in_use`) before any paid lookup. If a real owner finds
+  their NIN taken, support confirms who they are, then calls `POST /api/v1/admin/identity/nin/release` with `{ "accountId" }` (admin token) on
+  the wrong account. That clears `ninHash` and the `identityVerified*` fields and leaves a `released` row in `NinAttempt`
+  with the admin's id.
 - Names are matched on first and last name tokens, ignoring accents and case. A patient who uses a different name
   from the one on the NIN will see a mismatch and must correct their profile.

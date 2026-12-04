@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { NinProviderError } from "../nin_client.js";
 import { verifyNin } from "../nin_service.js";
 
-const env = { TWOAM_API_KEY: "k", TWOAM_REQUEST_REASON: "kycCheck" };
+const env = { TWOAM_API_KEY: "k", TWOAM_REQUEST_REASON: "kycCheck", NIN_HASH_SECRET: "test-secret-0123456789" };
 const NIN = "11111111111";
-const PROFILE = { fullName: "Chinedu Ike Okafor", dateOfBirth: new Date("1990-05-14T00:00:00Z") };
-const REC = { firstName: "Chinedu", lastName: "Okafor", middleName: "Ike", dateOfBirth: "1990-05-14", requestId: "REQ-1" };
+const PROFILE = { fullName: "Chinedu Ike Okafor", dateOfBirth: new Date("1990-05-14T00:00:00Z"), phone: "08031234567" };
+const REC = { firstName: "Chinedu", lastName: "Okafor", middleName: "Ike", dateOfBirth: "1990-05-14", phones: ["+2348031234567"], requestId: "REQ-1" };
 
 function makeDeps(over = {}) {
   const calls = { lookups: 0, attempts: [], verified: [] };
@@ -15,7 +15,8 @@ function makeDeps(over = {}) {
     countAttempts: async () => 0,
     countAllAttempts: async () => 0,
     recordAttempt: async (r) => { calls.attempts.push(r); },
-    markVerified: async (id, at) => { calls.verified.push([id, at]); },
+    findOwnerByHash: async () => null,
+    markVerified: async (id, at, hash) => { calls.verified.push([id, at]); calls.hash = hash; },
     acquireLock: async () => { calls.locks = (calls.locks || 0) + 1; return true; },
     releaseLock: async () => { calls.released = (calls.released || 0) + 1; },
     lookup: async () => { calls.lookups++; return REC; },
@@ -120,4 +121,62 @@ test("the lock is released after a success and after a provider error", async ()
   const bad = await run({}, { lookup: async () => { throw new NinProviderError("provider_down"); } });
   assert.equal(bad.r.status, 502);
   assert.equal(bad.calls.released, 1);
+});
+
+test("a NIN already linked to another account is refused before any paid lookup", async () => {
+  const { r, calls } = await run({}, { findOwnerByHash: async () => "someone-else" });
+  assert.equal(r.status, 409);
+  assert.equal(r.code, "nin_in_use");
+  assert.equal(calls.lookups, 0);
+  assert.equal(calls.verified.length, 0);
+  assert.equal(calls.released, 1);
+});
+
+test("the same account may check its own NIN again", async () => {
+  const { r } = await run({}, { findOwnerByHash: async () => "acc1" });
+  assert.equal(r.ok, true);
+});
+
+test("losing a race to save the same NIN is refused, not an error", async () => {
+  const dup = Object.assign(new Error("E11000"), { code: 11000 });
+  const { r, calls } = await run({}, { markVerified: async () => { throw dup; } });
+  assert.equal(r.status, 409);
+  assert.equal(calls.attempts.length, 0);
+});
+
+test("the saved fingerprint is a keyed hash, never the NIN", async () => {
+  const { calls } = await run({});
+  assert.match(calls.hash, /^[0-9a-f]{64}$/);
+  assert.ok(!calls.hash.includes(NIN));
+});
+
+test("without NIN_HASH_SECRET the check is off", async () => {
+  const { deps } = makeDeps();
+  const r = await verifyNin({ accountId: "acc1", nin: NIN, consent: true, deps, env: { TWOAM_API_KEY: "k", TWOAM_REQUEST_REASON: "medical" } });
+  assert.equal(r.status, 503);
+});
+
+test("the account phone must be on the NIN record, so knowing the name and birth date is not enough", async () => {
+  const { r, calls } = await run({}, { lookup: async () => ({ ...REC, phones: ["08099999999"] }) });
+  assert.equal(r.status, 422);
+  assert.equal(r.code, "phone_mismatch");
+  assert.equal(calls.verified.length, 0);
+  assert.equal(calls.attempts[0].outcome, "mismatch");
+  assert.ok(!JSON.stringify({ r, calls }).includes("8099999999"), "no phone from the record is stored or returned");
+});
+
+test("a record with no phone fails the phone check", async () => {
+  const { r } = await run({}, { lookup: async () => ({ ...REC, phones: [] }) });
+  assert.equal(r.code, "phone_mismatch");
+});
+
+test("an account with no phone is told to add one before any paid lookup", async () => {
+  const { r, calls } = await run({}, { getProfile: async () => ({ ...PROFILE, phone: "" }) });
+  assert.equal(r.code, "profile_incomplete");
+  assert.equal(calls.lookups, 0);
+});
+
+test("the phone check can be switched off with NIN_REQUIRE_PHONE_MATCH=false", async () => {
+  const { r } = await run({ env: { ...env, NIN_REQUIRE_PHONE_MATCH: "false" } }, { lookup: async () => ({ ...REC, phones: [] }) });
+  assert.equal(r.ok, true);
 });
