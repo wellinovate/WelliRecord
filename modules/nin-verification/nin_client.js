@@ -16,12 +16,14 @@ export function ninConfig(env = process.env) {
   // The reason must be one of the keys from GET /v1/verify/request-reasons and must describe our real purpose.
   const reason = (env.TWOAM_REQUEST_REASON || "").trim();
   const baseUrl = (env.TWOAM_API_URL || "https://nin-api.2am.ng").trim().replace(/\/+$/, "");
-  return { key, reason, baseUrl, enabled: Boolean(key && reason) };
+  // Secret for the one-way fingerprint that stops one NIN verifying two accounts. Without it the feature stays off.
+  const hashSecret = (env.NIN_HASH_SECRET || "").trim();
+  return { key, reason, baseUrl, hashSecret, enabled: Boolean(key && reason && hashSecret.length >= 16) };
 }
 
 export async function lookupNin({ nin, idempotencyKey, env = process.env, fetchImpl = fetch, timeoutMs = 15000 }) {
   const cfg = ninConfig(env);
-  if (!cfg.enabled) throw new NinProviderError("not_configured");
+  if (!cfg.key || !cfg.reason) throw new NinProviderError("not_configured");
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);

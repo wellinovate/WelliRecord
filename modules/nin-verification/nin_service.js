@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { COUNTED_OUTCOMES, MAX_COUNTED_ATTEMPTS, cleanNin, matchIdentity, profileComplete } from "./nin_core.js";
+import { COUNTED_OUTCOMES, MAX_COUNTED_ATTEMPTS, cleanNin, hashNin, matchIdentity, profileComplete } from "./nin_core.js";
 import { NinProviderError, ninConfig } from "./nin_client.js";
 
 const DAY_MS = 24 * 3600_000;
 const LOCK_MS = 60_000;
+const IN_USE = { ok: false, status: 409, code: "nin_in_use", message: "That NIN is already linked to another WelliRecord account. If this is your NIN, contact support." };
 
 const fail = (status, code, message) => ({ ok: false, status, code, message });
 
@@ -45,6 +46,11 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
     return fail(503, "not_available", "The identity check is not available right now.");
   }
 
+  // One NIN, one account. Checked before the paid lookup, and again by a unique index when it is saved.
+  const ninHash = hashNin(clean, ninConfig(env).hashSecret);
+  const owner = await deps.findOwnerByHash(ninHash);
+  if (owner && String(owner) !== String(accountId)) return IN_USE;
+
   const consentAt = now();
   let record;
   try {
@@ -71,7 +77,12 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
   }
 
   const verifiedAt = now();
-  await deps.markVerified(accountId, verifiedAt);
+  try {
+    await deps.markVerified(accountId, verifiedAt, ninHash);
+  } catch (e) {
+    if (e?.code === 11000) return IN_USE; // another account saved the same NIN first
+    throw e;
+  }
   await deps.recordAttempt({ accountId, outcome: "verified", requestId: record.requestId, consentAt });
   return { ok: true, status: 200, already: false, verifiedAt };
   }

@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 // Rules for the NIN check. No database and no network, so it can be tested on its own.
 //
 // The NIN is used for one lookup and is never stored or logged. Only the outcome is kept.
@@ -86,4 +88,10 @@ export function identityFieldsChanged(profile, update) {
   }
   if ("dateOfBirth" in (update || {}) && lagosDate(update.dateOfBirth) !== lagosDate(profile?.dateOfBirth)) return true;
   return false;
+}
+
+/** One-way keyed fingerprint of a NIN. The NIN cannot be recovered from it without the secret. */
+export function hashNin(nin, secret) {
+  if (!secret || secret.length < 16) throw new Error("NIN_HASH_SECRET is not set.");
+  return createHmac("sha256", secret).update(String(nin)).digest("hex");
 }

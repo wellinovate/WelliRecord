@@ -10,10 +10,11 @@ const deps = {
     NinAttempt.countDocuments({ accountId, createdAt: { $gte: since }, outcome: { $in: outcomes } }),
   countAllAttempts: (since) => NinAttempt.countDocuments({ createdAt: { $gte: since } }),
   recordAttempt: (row) => NinAttempt.create(row),
-  markVerified: (accountId, at) =>
+  findOwnerByHash: async (ninHash) => (await UserProfile.findOne({ ninHash }).select("accountId").lean())?.accountId || null,
+  markVerified: (accountId, at, ninHash) =>
     UserProfile.updateOne(
       { accountId },
-      { $set: { identityVerifiedAt: at, identityVerifiedBy: "system", identityVerifiedMethod: "nin_2am" } },
+      { $set: { identityVerifiedAt: at, identityVerifiedBy: "system", identityVerifiedMethod: "nin_2am", ninHash } },
     ),
   // Atomic: succeeds only when no lock is held or the last one has expired.
   acquireLock: async (accountId, until) =>
