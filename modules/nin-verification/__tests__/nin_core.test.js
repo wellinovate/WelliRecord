@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { identityFieldsChanged, cleanNin, dobMatches, lagosDate, matchIdentity, namesMatch, normalizeName, profileComplete } from "../nin_core.js";
+import { identityFieldsChanged, phoneKey, phoneMatches, phoneCheckRequired, cleanNin, dobMatches, lagosDate, matchIdentity, namesMatch, normalizeName, profileComplete } from "../nin_core.js";
 
 test("an NIN is exactly 11 digits; spaces and dashes are ignored", () => {
   assert.equal(cleanNin("11111111111"), "11111111111");
@@ -57,4 +57,17 @@ test("only a real change to the name or date of birth counts as an identity chan
   assert.equal(identityFieldsChanged(p, { dateOfBirth: new Date("1990-05-14T00:00:00Z") }), false);
   assert.equal(identityFieldsChanged(p, { fullName: "Chinedu Eze" }), true);
   assert.equal(identityFieldsChanged(p, { dateOfBirth: new Date("1991-01-01T00:00:00Z") }), true);
+});
+
+test("phone numbers compare across 0803, +234803 and 234803 forms", () => {
+  assert.equal(phoneKey("0803 123 4567"), "8031234567");
+  assert.equal(phoneKey("+2348031234567"), "8031234567");
+  assert.equal(phoneKey("123"), null);
+  assert.equal(phoneMatches("08031234567", ["2348031234567"]), true);
+  assert.equal(phoneMatches("08031234567", ["08039999999", "08031234567"]), true);
+  assert.equal(phoneMatches("08031234567", ["08039999999"]), false);
+  assert.equal(phoneMatches("", ["08031234567"]), false);
+  assert.equal(phoneMatches("08031234567", []), false);
+  assert.equal(phoneCheckRequired({}), true);
+  assert.equal(phoneCheckRequired({ NIN_REQUIRE_PHONE_MATCH: "false" }), false);
 });

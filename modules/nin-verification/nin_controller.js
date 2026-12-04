@@ -5,7 +5,7 @@ import { verifyNin } from "./nin_service.js";
 
 const deps = {
   getProfile: (accountId) =>
-    UserProfile.findOne({ accountId }).select("fullName firstName middleName lastName dateOfBirth identityVerifiedAt").lean(),
+    UserProfile.findOne({ accountId }).select("fullName firstName middleName lastName dateOfBirth phone identityVerifiedAt").lean(),
   countAttempts: (accountId, since, outcomes) =>
     NinAttempt.countDocuments({ accountId, createdAt: { $gte: since }, outcome: { $in: outcomes } }),
   countAllAttempts: (since) => NinAttempt.countDocuments({ createdAt: { $gte: since } }),

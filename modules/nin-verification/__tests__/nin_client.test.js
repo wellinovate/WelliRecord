@@ -47,9 +47,9 @@ test("it sends the documented request", async () => {
 
 test("it keeps only the fields needed to compare identity", async () => {
   const rec = await lookupNin({ nin: "11111111111", env, fetchImpl: reply(200, ENVELOPE) });
-  assert.deepEqual(rec, { firstName: "Chinedu", lastName: "Okafor", middleName: "Ike", dateOfBirth: "1990-05-14", requestId: "REQ-9F3C2A1B" });
+  assert.deepEqual(rec, { firstName: "Chinedu", lastName: "Okafor", middleName: "Ike", dateOfBirth: "1990-05-14", phones: ["+2348012345678"], requestId: "REQ-9F3C2A1B" });
   const text = JSON.stringify(rec);
-  for (const gone of ["photo", "Allen", "2348012345678", "x@example.com", "Ngozi", "signature"]) assert.ok(!text.includes(gone), gone);
+  for (const gone of ["photo", "Allen", "x@example.com", "Ngozi", "signature"]) assert.ok(!text.includes(gone), gone);
 });
 
 test("HTTP statuses map to error codes", async () => {

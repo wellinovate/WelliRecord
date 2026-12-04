@@ -88,6 +88,8 @@ export async function lookupNin({ nin, idempotencyKey, env = process.env, fetchI
     lastName: str(b.lastName),
     middleName: str(b.middleName),
     dateOfBirth: str(b.dateOfBirth),
+    // Phone numbers on the NIN record are used once, in memory, to confirm the person holds that number. Never stored or logged.
+    phones: [str(b.phone), str(b.phone2)].filter(Boolean),
     requestId: (str(b.requestId) || str(tx.requestId)).slice(0, 64),
   };
   if (!record.firstName || !record.lastName || !record.dateOfBirth) {

@@ -95,3 +95,18 @@ export function hashNin(nin, secret) {
   if (!secret || secret.length < 16) throw new Error("NIN_HASH_SECRET is not set.");
   return createHmac("sha256", secret).update(String(nin)).digest("hex");
 }
+
+/** Last 10 digits of a Nigerian phone number, so 0803..., +234803... and 234803... compare equal. Null if too short. */
+export function phoneKey(value) {
+  const d = String(value ?? "").replace(/\D/g, "");
+  return d.length >= 10 ? d.slice(-10) : null;
+}
+
+/** True when the account's phone is one of the numbers on the NIN record. */
+export function phoneMatches(profilePhone, recordPhones) {
+  const mine = phoneKey(profilePhone);
+  return Boolean(mine && (recordPhones || []).some((p) => phoneKey(p) === mine));
+}
+
+/** The phone check is on unless NIN_REQUIRE_PHONE_MATCH is "false". */
+export const phoneCheckRequired = (env = process.env) => String(env.NIN_REQUIRE_PHONE_MATCH ?? "true").toLowerCase() !== "false";

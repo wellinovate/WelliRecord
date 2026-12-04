@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { COUNTED_OUTCOMES, MAX_COUNTED_ATTEMPTS, cleanNin, hashNin, matchIdentity, profileComplete } from "./nin_core.js";
+import { COUNTED_OUTCOMES, MAX_COUNTED_ATTEMPTS, cleanNin, hashNin, matchIdentity, phoneCheckRequired, phoneKey, phoneMatches, profileComplete } from "./nin_core.js";
 import { NinProviderError, ninConfig } from "./nin_client.js";
 
 const DAY_MS = 24 * 3600_000;
@@ -24,6 +24,11 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
   if (profile.identityVerifiedAt) return { ok: true, status: 200, already: true, verifiedAt: profile.identityVerifiedAt };
   if (!profileComplete(profile)) {
     return fail(422, "profile_incomplete", "Add your full name and date of birth to your profile first, then try again.");
+  }
+
+  const needPhone = phoneCheckRequired(env);
+  if (needPhone && !phoneKey(profile.phone)) {
+    return fail(422, "profile_incomplete", "Add your phone number to your profile first, then try again.");
   }
 
   // One lookup at a time per account: the attempt count below is read before the paid call and written after it.
@@ -73,6 +78,17 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
       422,
       "mismatch",
       "The name or date of birth on that NIN does not match your WelliRecord profile. Check your profile details and try again.",
+    );
+  }
+
+  // Proof of possession: the account's phone must be on the NIN record. Someone who only knows another person's
+  // NIN, name and date of birth does not hold that person's phone number.
+  if (needPhone && !phoneMatches(profile.phone, record.phones)) {
+    await deps.recordAttempt({ accountId, outcome: "mismatch", requestId: record.requestId, consentAt });
+    return fail(
+      422,
+      "phone_mismatch",
+      "The phone number on that NIN record does not match the phone number on your WelliRecord account. If the number on your NIN is old, contact support.",
     );
   }
 

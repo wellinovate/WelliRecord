@@ -42,8 +42,13 @@ looked up again.
 - The 2AM error body format is not documented to us. Errors are mapped by HTTP status only: 401/403 auth, 402 balance,
   404 not found, 429 rate limited, 5xx down. If 2AM reports "NIN not found" with another status it shows as a
   provider error and does not use up an attempt.
+- The account's phone number must be one of the numbers on the NIN record (`NIN_REQUIRE_PHONE_MATCH`, on by default; set to
+  `false` to turn it off). Someone who only knows another person's NIN, name and date of birth does not hold their phone. A
+  patient whose NIMC phone is old sees `phone_mismatch` and must contact support. The phone from the record is compared in
+  memory and never stored or logged.
 - A NIN already linked to another account is refused (409 `nin_in_use`) before any paid lookup. If a real owner finds
-  their NIN taken, support must confirm who they are and clear `ninHash` and the `identityVerified*` fields on the wrong
-  account.
+  their NIN taken, support confirms who they are, then calls `POST /api/v1/admin/identity/nin/release` with `{ "accountId" }` (admin token) on
+  the wrong account. That clears `ninHash` and the `identityVerified*` fields and leaves a `released` row in `NinAttempt`
+  with the admin's id.
 - Names are matched on first and last name tokens, ignoring accents and case. A patient who uses a different name
   from the one on the NIN will see a mismatch and must correct their profile.
