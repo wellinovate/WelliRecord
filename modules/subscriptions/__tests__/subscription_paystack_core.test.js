@@ -33,3 +33,13 @@ test("a verified transaction must be successful, matching, in naira and fully pa
   assert.equal(checkVerifiedTransaction({ ...tx, reference: "x" }, { reference: ref, expectedKobo: 5_000_000 }).reason, "reference_mismatch");
   assert.equal(checkVerifiedTransaction(null, { reference: ref, expectedKobo: 1 }).ok, false);
 });
+
+import { checkoutAction, GIVE_UP_AFTER_MS } from "../subscription_paystack_core.js";
+
+test("reconciler: settled, wait, close after two days, and review for a payment that did not match", () => {
+  assert.equal(checkoutAction({ ageMs: 1000, result: { ok: true } }), "settled");
+  assert.equal(checkoutAction({ ageMs: 1000, result: { ok: false, reason: "not_successful" } }), "wait");
+  assert.equal(checkoutAction({ ageMs: 1000, result: { ok: false, reason: "error" } }), "wait");
+  assert.equal(checkoutAction({ ageMs: GIVE_UP_AFTER_MS, result: { ok: false, reason: "not_successful" } }), "close");
+  for (const reason of ["underpaid", "wrong_currency", "reference_mismatch"]) assert.equal(checkoutAction({ ageMs: 1000, result: { ok: false, reason } }), "review");
+});
