@@ -18,3 +18,18 @@ test("an unknown account id or missing profile is refused and nothing is audited
   assert.equal((await releaseNinLink({ accountId: ID, adminId: "a", deps })).status, 404);
   assert.equal(audited, false);
 });
+
+test("an email finds the account, and an unknown email is a 404 that releases nothing", async () => {
+  const seen = [];
+  const deps = {
+    findAccountIdByEmail: async (e) => (e === "pat@example.com" ? ID : null),
+    release: async (id) => { seen.push(id); return { hadLink: true }; },
+    audit: async () => {},
+  };
+  const ok = await releaseNinLink({ email: "  Pat@Example.com ", adminId: "adm1", deps });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(seen, [ID]);
+  const none = await releaseNinLink({ email: "nobody@example.com", adminId: "adm1", deps });
+  assert.equal(none.status, 404);
+  assert.deepEqual(seen, [ID]);
+});
