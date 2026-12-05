@@ -83,7 +83,7 @@ ${inv.yearly ? `<p style="color:${BRAND.grey};font-size:14px">To pay for 12 mont
 <b style="color:${BRAND.navy}">Payment details</b><br/>Bank: ${esc(supplier.bank.name)}<br/>Account name: ${esc(supplier.bank.accountName)}<br/>Account number: ${esc(supplier.bank.accountNumber)}<br/>Use <b>${esc(inv.number)}</b> as the transfer reference.</div>
 </div>
 <div style="background:${BRAND.navy};color:#fff;padding:16px 24px;font-size:13px;line-height:1.5">
-After you pay, send the receipt of payment to <span style="color:#fff">${esc(supplier.receiptEmail)}</span> or by WhatsApp to ${esc(supplier.receiptWhatsapp)}.<br/>
+After you pay, send the receipt of payment to <a href="mailto:${esc(supplier.receiptEmail)}" style="color:#fff;text-decoration:underline">${esc(supplier.receiptEmail)}</a> or by WhatsApp to ${esc(supplier.receiptWhatsapp)}.<br/>
 <span style="color:#C9D1E8">${esc(supplier.name)} · TIN ${esc(supplier.tin)} · WelliRecord</span>
 </div>
 </div>`;
