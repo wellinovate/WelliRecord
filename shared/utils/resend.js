@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { Resend } from "resend";
 import dotenv from "dotenv";
 dotenv.config();
@@ -716,8 +717,18 @@ export const sendSubscriptionNoticeEmail = async ({ email, kind, organizationNam
   return response;
 };
 
+// The invoice logo is sent as an inline attachment (cid:wellirecord-logo). If the file cannot be read, the invoice goes without it.
+const invoiceLogoAttachment = () => {
+  try {
+    const content = fs.readFileSync(new URL("../assets/wellirecord-logo.png", import.meta.url));
+    return [{ filename: "wellirecord-logo.png", content, contentId: "wellirecord-logo" }];
+  } catch {
+    return [];
+  }
+};
+
 export const sendSubscriptionInvoiceEmail = async ({ email, subject, html }) => {
-  const response = await resend.emails.send({ from: "WelliRecord <noreply@send.wellirecord.com>", to: email, subject, html });
+  const response = await resend.emails.send({ from: "WelliRecord <noreply@send.wellirecord.com>", to: email, subject, html, attachments: invoiceLogoAttachment() });
   if (response?.error) throw new Error("EMAIL_SEND_FAILED");
   return response;
 };

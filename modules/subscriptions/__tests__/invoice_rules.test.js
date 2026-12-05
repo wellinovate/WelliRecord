@@ -31,3 +31,11 @@ test("invoice shows supplier tin, bank details, VAT and the receipt footer", () 
   for (const t of ["2521521007370", "1031330940", "UBA", "Wellinovate Ltd", "7.5", "32,250", "inquiry@wellinovate.com", "09062002094", "Lab &lt;One&gt;"]) assert.ok(html.includes(t), t);
   assert.equal(SUPPLIER.tin, "2521521007370");
 });
+
+test("invoice carries the logo as an inline image and the brand colour", async () => {
+  const { BRAND } = await import("../invoice_rules.js");
+  const html = buildInvoiceHtml({ number: "WR-INV-2026-0001", kind: "renewal", plan: "Laboratory", issuedAt: new Date(), dueAt: new Date(), coversFrom: new Date(), coversTo: new Date(), subtotalKobo: 3_000_000, vatRateBps: 750, vatKobo: 225_000, totalKobo: 3_225_000, billTo: { name: "Lab", email: "a@b.c" } });
+  assert.ok(html.includes('src="cid:wellirecord-logo"'));
+  assert.ok(html.includes("INVOICE") && html.includes(BRAND.navy));
+  assert.ok(!html.includes("data:image"));
+});
