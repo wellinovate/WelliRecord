@@ -180,3 +180,20 @@ test("the phone check can be switched off with NIN_REQUIRE_PHONE_MATCH=false", a
   const { r } = await run({ env: { ...env, NIN_REQUIRE_PHONE_MATCH: "false" } }, { lookup: async () => ({ ...REC, phones: [] }) });
   assert.equal(r.ok, true);
 });
+
+test("not enabled by the provider gives a clear message, is not an outage and uses no attempt", async () => {
+  const { r, calls } = await run({}, { lookup: async () => { throw new NinProviderError("not_enabled", 424); } });
+  assert.equal(r.status, 503);
+  assert.equal(r.code, "not_enabled");
+  assert.match(r.message, /not available yet/i);
+  assert.equal(calls.attempts[0].outcome, "provider_error");
+  assert.ok(!/NIMC|2AM|industry|key/i.test(r.message), "no provider details for the patient");
+});
+
+test("the other setup refusals from 2AM get the same clear message", async () => {
+  for (const code of ["client_not_approved", "client_suspended", "scope_not_permitted"]) {
+    const { r } = await run({}, { lookup: async () => { throw new NinProviderError(code, 403); } });
+    assert.equal(r.status, 503, code);
+    assert.equal(r.code, "not_enabled", code);
+  }
+});

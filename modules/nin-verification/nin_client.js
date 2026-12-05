@@ -6,7 +6,7 @@ export class NinProviderError extends Error {
   constructor(code, status) {
     super(code);
     this.name = "NinProviderError";
-    this.code = code; // not_configured | provider_auth | provider_balance | not_found | rate_limited | provider_down | bad_response
+    this.code = code; // not_configured | not_enabled | provider_auth | provider_balance | not_found | rate_limited | provider_down | bad_response
     this.status = status || 0;
   }
 }
@@ -69,6 +69,8 @@ export async function lookupNin({ nin, idempotencyKey, env = process.env, fetchI
       upstream_rejected: "not_found",
       upstream_unavailable: "provider_down",
     };
+    // NIMC has not enabled this client's industry or reason. 2AM sends it as upstream_unavailable with this wording in the message.
+    if (/industry|not available for your/i.test(String(body?.message || "")) && (ec === "upstream_unavailable" || res.status === 424)) throw new NinProviderError("not_enabled", res.status);
     if (byCode[ec]) throw new NinProviderError(byCode[ec], res.status);
     if (res.status === 401 || res.status === 403) throw new NinProviderError("provider_auth", res.status);
     if (res.status === 402) throw new NinProviderError("provider_balance", res.status);

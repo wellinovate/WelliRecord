@@ -1,4 +1,5 @@
 import redisClient from "../../shared/config/redis.js";
+import { profileErrorResponse } from "./profile_errors.js";
 import { resolvePatientAccessContext } from "../vitals/vital_service.js";
 import * as medicalHistoryService from "./users_services.js";
 import { Account } from "../accounts/account_model.js";
@@ -391,23 +392,8 @@ export const updateUserProfileController = async (req, res) => {
   } catch (error) {
     console.error("updateUserProfileController error:", error);
 
-    const knownErrors = [
-      "Invalid user id",
-      "Profile not found",
-      "Invalid dateOfBirth",
-      "No valid fields provided for update",
-      "Each emergency contact must have a name",
-      "Each emergency contact must have a phone number",
-      "Full name must be at least 2 characters",
-      "Emergency contacts must be an array",
-    ];
-
-    const statusCode = knownErrors.includes(error.message) ? 400 : 500;
-
-    return res.status(statusCode).json({
-      success: false,
-      message: statusCode === 500 ? "Failed to update profile" : error.message,
-    });
+    const { status, code, message } = profileErrorResponse(error);
+    return res.status(status).json({ success: false, message, code });
   }
 };
 

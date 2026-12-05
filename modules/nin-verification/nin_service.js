@@ -66,6 +66,12 @@ export async function verifyNin({ accountId, nin, consent, deps, env = process.e
       await deps.recordAttempt({ accountId, outcome: "not_found", consentAt });
       return fail(422, "not_found", "We could not find that NIN. Check the number and try again.");
     }
+    if (["not_enabled", "client_not_approved", "client_suspended", "scope_not_permitted"].includes(code)) {
+      // A setup matter on our side with 2AM and NIMC, not a failure by the person. It is not counted against their attempts.
+      console.warn(`[nin] identity check not enabled by the provider: ${code}`);
+      await deps.recordAttempt({ accountId, outcome: "provider_error", consentAt });
+      return fail(503, "not_enabled", "Identity linking is not available yet. We are finishing the setup, and your WelliRecord account works as normal. Please try again later.");
+    }
     console.warn(`[nin] provider error: ${code}`); // code only, never the NIN or the response
     await deps.recordAttempt({ accountId, outcome: "provider_error", consentAt });
     return fail(502, "provider_error", "The identity check is unavailable right now. Try again later.");

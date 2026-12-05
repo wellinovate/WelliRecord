@@ -96,3 +96,16 @@ test("2AM error codes map to clear reasons", async () => {
     );
   }
 });
+
+test("2AM saying the industry is not enabled is its own code, not an outage", async () => {
+  const env = { TWOAM_API_KEY: "nv_test_x", TWOAM_REQUEST_REASON: "medical", NIN_HASH_SECRET: "a".repeat(20) };
+  await assert.rejects(
+    lookupNin({ nin: "11111111111", env, fetchImpl: reply(424, { status: false, code: 424, message: "This service is not available for your industry. Contact NIMC support", errorCode: "upstream_unavailable" }) }),
+    (e) => e instanceof NinProviderError && e.code === "not_enabled",
+  );
+  // A real outage with the same error code still counts as an outage.
+  await assert.rejects(
+    lookupNin({ nin: "11111111111", env, fetchImpl: reply(424, { status: false, code: 424, message: "Upstream timed out", errorCode: "upstream_unavailable" }) }),
+    (e) => e instanceof NinProviderError && e.code === "provider_down",
+  );
+});
