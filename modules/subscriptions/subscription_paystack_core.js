@@ -42,3 +42,16 @@ export const monthsFromTransaction = (tx, fallback = 1) => {
   const m = Number(meta?.months);
   return ALLOWED_MONTHS.includes(m) ? m : fallback;
 };
+
+// Reconciler: a checkout is first looked at after 3 minutes, and given up on after 2 days.
+export const RECONCILE_AFTER_MS = 3 * 60 * 1000;
+export const GIVE_UP_AFTER_MS = 48 * 60 * 60 * 1000;
+const PROBLEMS = ["underpaid", "wrong_currency", "reference_mismatch"];
+
+// What to do with an unsettled checkout after asking Paystack. "review" is a real payment that did not match
+// what we expected: it is logged and closed so a person looks at it, never credited by guesswork.
+export const checkoutAction = ({ ageMs, result }) => {
+  if (result?.ok) return "settled";
+  if (PROBLEMS.includes(result?.reason)) return "review";
+  return ageMs >= GIVE_UP_AFTER_MS ? "close" : "wait";
+};

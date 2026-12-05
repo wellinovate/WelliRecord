@@ -3,6 +3,7 @@ import { Subscription } from "./subscription_model.js";
 import { subscriptionState, describeSubscription, nextPeriodEnd, noticesDue, graceEndsAt, PLANS, planForOrgType, startingSubscriptionFields, priceForMonths } from "./subscription_rules.js";
 import { issueInvoice, markInvoicePaid, retryUnsentInvoices } from "./invoice_service.js";
 import { priceWithVatKobo } from "./invoice_rules.js";
+import { buildPaymentUpdate } from "./payment_update.js";
 import { Account } from "../accounts/account_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { OrganizationMembership } from "../memberships/organization_membership_model.js";
@@ -112,7 +113,15 @@ export const runSubscriptionSweep = async (now = new Date()) => {
     }
   }
   await retryUnsentInvoices().catch((e) => console.error("Invoice retry failed:", e?.message));
-  return { checked: subs.length, ended, suspended };
+  const reconciled = await reconcileUnsettledCheckouts();
+  return { checked: subs.length, ended, suspended, reconciled };
+};
+
+// Paystack is loaded when needed: it imports this file, so a normal import would be circular.
+export const reconcileUnsettledCheckouts = async () => {
+  if (!process.env.PAYSTACK_SECRET_KEY) return { checked: 0, settled: 0 };
+  try { return await (await import("./subscription_paystack.js")).reconcileCheckouts(); }
+  catch (e) { console.error("Checkout reconcile failed:", e?.message); return { checked: 0, settled: 0, failed: true }; }
 };
 
 // Called when money is received: from an admin now, from a payment gateway webhook later.
@@ -127,29 +136,41 @@ export const recordSubscriptionPayment = async ({ organizationId, months, amount
     const profile = await OrganizationProfile.findOne({ accountId: organizationId }).select("organizationType").lean();
     const plan = planForOrgType(profile?.organizationType);
     if (!plan) throw Object.assign(new Error("This organisation type does not have a subscription."), { status: 400 });
-    sub = new Subscription({ organizationId, planKey: plan.key, plan: plan.name, amountKobo: plan.amountKobo, periodEnd: now });
+    try {
+      sub = await Subscription.create({ organizationId, planKey: plan.key, plan: plan.name, amountKobo: plan.amountKobo, periodEnd: now });
+    } catch (e) {
+      if (e?.code !== 11000) throw e;
+      sub = await Subscription.findOne({ organizationId }); // another request created it first
+    }
   }
-  if (sub.payments.some((p) => p.reference === ref)) return { duplicate: true, subscription: sub };
-  if (months == null) months = PLANS[sub.planKey]?.months ?? 12;
 
-  const wasState = subscriptionState(sub, now);
-  const end = nextPeriodEnd(sub, months, now);
-  sub.payments.push({ reference: ref, amountKobo: Number.isFinite(Number(amountKobo)) ? Number(amountKobo) : (priceWithVatKobo(PLANS[sub.planKey], months) ?? Math.round((sub.amountKobo * months) / (PLANS[sub.planKey]?.months || months))), months, source, recordedBy, paidAt: now, periodEndAfter: end });
-  sub.periodEnd = end;
-  sub.status = "active";
-  sub.trial = false;
-  if (wasState === "suspended") sub.resumedAt = now;
-  await sub.save();
+  // The write only matches if nobody else recorded this reference or moved the period end since we read it.
+  // If it did not match, read again: either the reference is now there (a duplicate) or the end moved (recalculate).
+  let built = null;
+  for (let attempt = 0; attempt < 5 && !built; attempt++) {
+    if (sub.payments.some((p) => p.reference === ref)) return { duplicate: true, subscription: sub };
+    const candidate = buildPaymentUpdate(sub, { reference: ref, months, amountKobo, source, recordedBy, now });
+    const r = await Subscription.updateOne(candidate.filter, candidate.update);
+    if (r.matchedCount === 1) built = candidate;
+    else sub = await Subscription.findById(sub._id);
+  }
+  if (!built) throw Object.assign(new Error("The payment could not be recorded. Try again."), { status: 503 });
+
+  sub = await Subscription.findById(sub._id);
   await markInvoicePaid({ organizationId, reference: ref, now });
   await OrganizationProfile.updateOne({ accountId: organizationId }, { $set: { subscriptionSuspended: false } });
-  if (wasState === "suspended") await notify(organizationId, "resumed", sub);
-  return { duplicate: false, resumed: wasState === "suspended", subscription: sub };
+  if (built.wasState === "suspended") await notify(organizationId, "resumed", sub);
+  return { duplicate: false, resumed: built.wasState === "suspended", subscription: sub };
 };
 
 export const describeForOrganization = async (organizationId, now = new Date()) => {
   const sub = await Subscription.findOne({ organizationId }).lean();
   if (!sub) return { state: "none", plan: "", periodEnd: null, graceEndsAt: null, daysLeft: null };
-  return { plan: sub.plan, amountKobo: sub.amountKobo, graceDays: sub.graceDays, exempt: sub.exempt, ...describeSubscription(sub, now) };
+  const plan = PLANS[sub.planKey];
+  // What a provider pays online, VAT included, for one month and for twelve.
+  const monthlyTotalKobo = plan ? priceWithVatKobo(plan, 1) : null;
+  const yearlyTotalKobo = plan ? priceWithVatKobo(plan, 12) : null;
+  return { plan: sub.plan, amountKobo: sub.amountKobo, graceDays: sub.graceDays, exempt: sub.exempt, monthlyTotalKobo, yearlyTotalKobo, ...describeSubscription(sub, now) };
 };
 
 const POLL_MS = 6 * 60 * 60 * 1000;
@@ -162,6 +183,8 @@ export const startSubscriptionScheduler = () => {
     if (hour < SEND_HOUR_LAGOS || hour >= SEND_HOUR_LAGOS + 6) return;
     runSubscriptionSweep().catch((e) => console.error("Subscription sweep failed:", e));
   }, POLL_MS).unref();
+  // Payments made online and never confirmed by the webhook or the return page are picked up within minutes.
+  setInterval(() => { reconcileUnsettledCheckouts(); }, 10 * 60 * 1000).unref();
 };
 
 // Creates the subscription when a provider is approved. There is no free trial: it starts already due,

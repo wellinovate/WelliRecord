@@ -1,12 +1,14 @@
 import express from "express";
+import rateLimit from "express-rate-limit";
 import { protect } from "../auth/auth_middleware.js";
 import { Subscription } from "./subscription_model.js";
+import { SubscriptionCheckout } from "./checkout_model.js";
 import { OrganizationProfile } from "../organizations/organizations_model.js";
 import { Account } from "../accounts/account_model.js";
 import { PLANS, planForOrgType } from "./subscription_rules.js";
 import { priceWithVatKobo } from "./invoice_rules.js";
 import { recordSubscriptionPayment, resolveOrganizationAccountId } from "./subscription_service.js";
-import { buildReference, parseReference, validSignature, checkVerifiedTransaction, monthsForInterval, monthsFromTransaction } from "./subscription_paystack_core.js";
+import { buildReference, parseReference, validSignature, checkVerifiedTransaction, monthsForInterval, monthsFromTransaction, checkoutAction, RECONCILE_AFTER_MS } from "./subscription_paystack_core.js";
 
 const API = "https://api.paystack.co";
 const secret = () => process.env.PAYSTACK_SECRET_KEY || "";
@@ -37,7 +39,26 @@ export const settleReference = async (reference) => {
   const check = checkVerifiedTransaction(tx, { reference, expectedKobo: priceWithVatKobo(plan, months) });
   if (!check.ok) return check;
   const out = await recordSubscriptionPayment({ organizationId, months, amountKobo: tx.amount, reference, source: "paystack", recordedBy: "paystack" });
+  await SubscriptionCheckout.updateOne({ reference }, { $set: { settledAt: new Date() } }).catch(() => {});
   return { ok: true, duplicate: out.duplicate, resumed: Boolean(out.resumed) };
+};
+
+// Looks at checkouts that were started, are at least 3 minutes old and were never settled, and asks Paystack about each.
+// This credits a provider who paid and closed the browser, with no webhook needed. Safe to run at any time and any number of times.
+export const reconcileCheckouts = async (now = new Date()) => {
+  if (!secret()) return { checked: 0, settled: 0 };
+  const rows = await SubscriptionCheckout.find({ settledAt: null, closedAt: null, createdAt: { $lte: new Date(now.getTime() - RECONCILE_AFTER_MS) } }).sort({ createdAt: 1 }).limit(50);
+  let settled = 0;
+  for (const row of rows) {
+    let result;
+    try { result = await settleReference(row.reference); } catch (e) { result = { ok: false, reason: "error", error: e.message }; }
+    const action = checkoutAction({ ageMs: now.getTime() - row.createdAt.getTime(), result });
+    if (action === "settled") { settled++; continue; } // settleReference already marked it
+    if (action === "review") console.error(`[subscriptions] Paystack payment ${row.reference} needs a person to check it: ${result.reason}`);
+    const $set = { lastCheckedAt: now, ...(action === "wait" ? {} : { closedAt: now, closedReason: action === "review" ? result.reason : "never paid" }) };
+    await SubscriptionCheckout.updateOne({ _id: row._id }, { $set, $inc: { checks: 1 } });
+  }
+  return { checked: rows.length, settled };
 };
 
 // Mounted before express.json: the signature is checked on the raw body.
@@ -60,8 +81,21 @@ subscriptionWebhook.post("/api/v1/subscriptions/paystack/webhook", express.raw({
 
 export const subscriptionCheckout = express.Router();
 
+// Each call goes on to Paystack, so both routes are limited for each signed-in user. The routes run after protect, so req.user is set.
+const perUser = (limit) => rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.user?.sub || req.user?._id || req.user?.email || "unknown"),
+  validate: { keyGeneratorIpFallback: false },
+  message: { success: false, message: "Too many attempts. Try again later." },
+});
+const checkoutLimiter = perUser(20);
+const verifyLimiter = perUser(60);
+
 // Starts a payment for the signed-in provider's own organisation. Not behind the suspension gate: a suspended provider must be able to pay.
-subscriptionCheckout.post("/me/checkout", protect, async (req, res, next) => {
+subscriptionCheckout.post("/me/checkout", protect, checkoutLimiter, async (req, res, next) => {
   try {
     if (!secret()) return res.status(503).json({ success: false, message: "Online payment is not available yet. Contact support@wellirecord.com." });
     const organizationId = await resolveOrganizationAccountId(req.user);
@@ -78,6 +112,8 @@ subscriptionCheckout.post("/me/checkout", protect, async (req, res, next) => {
       method: "POST",
       body: JSON.stringify({ email, amount: amountKobo, currency: "NGN", reference, callback_url: `${base}/provider?reference=${reference}`, metadata: { organizationId, plan: plan.key, months } }),
     });
+    // Kept so the reconciler can finish the payment if the provider never returns. A failure here must not stop the payment.
+    await SubscriptionCheckout.create({ reference, organizationId, months, amountKobo }).catch((e) => console.error("[subscriptions] checkout not saved:", e.message));
     res.json({ success: true, data: { authorizationUrl: data.authorization_url, reference, amountKobo, months } });
   } catch (e) {
     if (e.status) return res.status(e.status).json({ success: false, message: e.message });
@@ -86,7 +122,7 @@ subscriptionCheckout.post("/me/checkout", protect, async (req, res, next) => {
 });
 
 // The return page calls this so the provider is resumed without waiting for the webhook.
-subscriptionCheckout.post("/me/verify", protect, async (req, res, next) => {
+subscriptionCheckout.post("/me/verify", protect, verifyLimiter, async (req, res, next) => {
   try {
     const organizationId = await resolveOrganizationAccountId(req.user);
     const reference = String(req.body?.reference || "");
